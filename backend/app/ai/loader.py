@@ -1,6 +1,7 @@
 # backend/app/ai/loader.py
 import logging
 import os
+import threading
 import time
 import numpy as np
 import tensorflow as tf
@@ -11,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 _model = None
 _loaded_model_path: str | None = None
+_load_lock = threading.Lock()
 
 
 def get_default_model_path() -> str:
@@ -19,9 +21,18 @@ def get_default_model_path() -> str:
 
 
 def get_model(model_path: str | None = None, warm_up: bool = True):
+    target_path = model_path or get_default_model_path()
+    if _model is not None and _loaded_model_path == target_path:
+        return _model
+
+    with _load_lock:
+        return _load_model_locked(target_path, warm_up)
+
+
+def _load_model_locked(target_path: str, warm_up: bool):
     global _model, _loaded_model_path
 
-    target_path = model_path or get_default_model_path()
+    # Periksa ulang: thread lain mungkin sudah selesai memuat saat menunggu lock.
     if _model is not None and _loaded_model_path == target_path:
         return _model
 

@@ -11,7 +11,7 @@ _DEFAULT_ENV = _BACKEND_DIR / ".env"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "backend/.env"), extra="ignore")
 
-    app_env: str = "development"
+    app_env: str = "production"
     cors_origins: str = "http://localhost:5500"
 
     supabase_url: str = ""

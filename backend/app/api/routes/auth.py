@@ -1,5 +1,6 @@
 # backend/app/api/routes/auth.py
 import hashlib
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -14,7 +15,14 @@ from app.db.session import get_db
 from app.models import Profile, UserRole
 from app.schemas.auth import AuthResponse, AuthUserResponse, LoginRequest, RegisterRequest
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+AUTH_UNREACHABLE_MESSAGE = (
+    "Layanan autentikasi Supabase tidak dapat dijangkau. "
+    "Periksa koneksi internet atau status project Supabase."
+)
 
 
 def _auth_error(exc: AuthApiError) -> JSONResponse:
@@ -70,12 +78,10 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse 
                 message="Mode pengembangan: Login berhasil (koneksi Supabase offline).",
             )
 
+        logger.error("Supabase tidak dapat dijangkau saat login: %s", exc)
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={
-                "message": "Layanan autentikasi Supabase tidak dapat dijangkau. Periksa koneksi internet atau status project Supabase.",
-                "detail": str(exc),
-            },
+            content={"message": AUTH_UNREACHABLE_MESSAGE, "detail": AUTH_UNREACHABLE_MESSAGE},
         )
 
 
@@ -113,12 +119,10 @@ def register(payload: RegisterRequest) -> AuthResponse | JSONResponse:
                 message="Pendaftaran berhasil (Mode Pengembangan).",
             )
 
+        logger.error("Supabase tidak dapat dijangkau saat registrasi: %s", exc)
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={
-                "message": "Layanan autentikasi Supabase tidak dapat dijangkau. Periksa koneksi internet atau status project Supabase.",
-                "detail": str(exc),
-            },
+            content={"message": AUTH_UNREACHABLE_MESSAGE, "detail": AUTH_UNREACHABLE_MESSAGE},
         )
 
 

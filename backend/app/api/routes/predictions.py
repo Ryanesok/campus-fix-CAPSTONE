@@ -1,8 +1,11 @@
 # backend/app/api/routes/predictions.py
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.ai.classifier import ImageClassifier, get_classifier
 from app.ai.policy import apply_prediction_policy
+from app.ai.preprocessing import ImageDecodeError
+from app.core.auth import CurrentUser, get_current_user
 from app.core.config import Settings, get_settings
 from app.schemas.prediction import PredictionResponse
 
@@ -22,6 +25,7 @@ def _is_allowed_image(data: bytes) -> bool:
 @router.post("/api/ai/predict", response_model=PredictionResponse)
 async def predict(
     photo: UploadFile = File(...),
+    _user: CurrentUser = Depends(get_current_user),
     settings: Settings = Depends(get_settings),
     classifier: ImageClassifier = Depends(get_classifier),
 ) -> PredictionResponse:
@@ -31,6 +35,9 @@ async def predict(
     if not _is_allowed_image(data):
         raise HTTPException(415, "Format foto harus JPEG, PNG, atau WebP.")
 
-    raw_result = classifier.predict_raw(data)
+    try:
+        raw_result = await run_in_threadpool(classifier.predict_raw, data)
+    except ImageDecodeError as exc:
+        raise HTTPException(422, "Gambar rusak atau tidak dapat diproses.") from exc
     prediction, _ = apply_prediction_policy(raw_result)
     return PredictionResponse(prediction=prediction)

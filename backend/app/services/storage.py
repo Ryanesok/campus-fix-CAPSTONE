@@ -1,10 +1,13 @@
 # backend/app/services/storage.py
+import logging
 from functools import lru_cache
 
 from fastapi import HTTPException, status
 from supabase import Client, create_client
 
 from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache
@@ -31,6 +34,16 @@ def upload_report_photo(path: str, data: bytes, content_type: str) -> None:
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Foto laporan gagal disimpan.",
         ) from exc
+
+
+def delete_report_photo(path: str) -> None:
+    """Hapus foto yang sudah terunggah (best effort). Tidak pernah melempar error,
+    karena dipanggil saat penanganan error lain sedang berlangsung."""
+    settings = get_settings()
+    try:
+        get_storage_client().storage.from_(settings.supabase_storage_bucket).remove([path])
+    except Exception:
+        logger.warning("Gagal menghapus foto yatim di storage: %s", path, exc_info=True)
 
 
 def get_report_photo_url(path: str | None) -> str | None:

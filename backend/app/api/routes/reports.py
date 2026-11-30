@@ -2,6 +2,7 @@
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -10,7 +11,7 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.models import FacilityCategory, Report, ReportStatus, UserRole
 from app.schemas.report import ReportResponse, ReportStatusUpdate, validate_report_text
-from app.services.storage import get_report_photo_url, upload_report_photo
+from app.services.storage import delete_report_photo, get_report_photo_url, upload_report_photo
 
 router = APIRouter(prefix="/api", tags=["reports"])
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
@@ -30,8 +31,8 @@ def _is_allowed_image(data: bytes) -> bool:
     )
 
 
-def _get_report_or_404(report_id: UUID, db: Session) -> Report:
-    report = db.get(Report, report_id)
+def _get_report_or_404(report_id: UUID, db: Session, *, for_update: bool = False) -> Report:
+    report = db.get(Report, report_id, with_for_update=for_update)
     if report is None:
         raise HTTPException(status_code=404, detail="Laporan tidak ditemukan.")
     return report
@@ -88,7 +89,7 @@ async def create_report(
     report_id = uuid4()
     extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[photo.content_type]
     photo_path = f"{current_user.id}/{report_id}.{extension}"
-    upload_report_photo(photo_path, data, photo.content_type)
+    await run_in_threadpool(upload_report_photo, photo_path, data, photo.content_type)
 
     report = Report(
         id=report_id,
@@ -101,7 +102,13 @@ async def create_report(
         status=ReportStatus.PENDING,
     )
     db.add(report)
-    db.commit()
+    try:
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        # Hindari foto yatim: baris DB gagal tersimpan, jadi foto ikut dihapus.
+        await run_in_threadpool(delete_report_photo, photo_path)
+        raise HTTPException(status_code=500, detail="Laporan gagal disimpan.") from exc
     db.refresh(report)
     return _serialize_report(report)
 
@@ -137,7 +144,8 @@ def update_report_status(
     _admin: CurrentUser = Depends(require_role(UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> ReportResponse:
-    report = _get_report_or_404(report_id, db)
+    # Kunci baris (SELECT ... FOR UPDATE) agar dua admin tidak lolos cek transisi bersamaan.
+    report = _get_report_or_404(report_id, db, for_update=True)
     allowed_transitions = {
         ReportStatus.PENDING: {ReportStatus.ACCEPTED, ReportStatus.REJECTED},
         ReportStatus.ACCEPTED: {ReportStatus.COMPLETED},

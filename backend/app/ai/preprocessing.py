@@ -1,5 +1,6 @@
 # backend/app/ai/preprocessing.py
 import io
+import logging
 import math
 import time
 from typing import Any, Dict, Tuple
@@ -11,6 +12,17 @@ MODEL_INPUT_HEIGHT = 224
 MODEL_INPUT_SIZE = (MODEL_INPUT_WIDTH, MODEL_INPUT_HEIGHT)
 LETTERBOX_PAD_RGB = (128, 128, 128)
 LETTERBOX_PAD_STYLE = "rgb(128, 128, 128)"
+
+logger = logging.getLogger(__name__)
+
+
+class ImageDecodeError(ValueError):
+    """Gambar dari pengguna tidak dapat didekode (rusak atau format tidak didukung)."""
+
+
+# Batas jumlah piksel gambar unggahan (lebar x tinggi), diperiksa dari header
+# SEBELUM gambar didekode penuh, untuk mencegah decompression bomb.
+MAX_INPUT_PIXELS = 25_000_000
 
 # Kompatibilitas Pillow >= 9.1 dan versi lama
 _RESAMPLE_LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS")
@@ -59,6 +71,13 @@ def decode_image_source_with_exif(image_bytes: bytes) -> Image.Image:
         raise ValueError("Sumber gambar kosong.")
     try:
         img = Image.open(io.BytesIO(image_bytes))
+
+        # Periksa dimensi dari header sebelum dekode penuh (load) memakan memori.
+        width, height = img.size
+        if width * height > MAX_INPUT_PIXELS:
+            logger.warning("Gambar ditolak: dimensi terlalu besar (%sx%s)", width, height)
+            raise ImageDecodeError("Gambar tidak dapat diproses.")
+
         img.load()
 
         # 1. WAJIB terapkan orientasi EXIF SEBELUM konversi mode warna (.convert menghapus EXIF)
@@ -76,8 +95,11 @@ def decode_image_source_with_exif(image_bytes: bytes) -> Image.Image:
             img = img.convert("RGB")
 
         return img
+    except ImageDecodeError:
+        raise
     except Exception as err:
-        raise ValueError(f"Gagal mendekode gambar bytes: {err}") from err
+        logger.warning("Gagal mendekode gambar: %s", err)
+        raise ImageDecodeError("Gambar tidak dapat diproses.") from err
 
 
 def render_letterbox_canvas(img: Image.Image) -> Tuple[Image.Image, Dict[str, Any]]:
