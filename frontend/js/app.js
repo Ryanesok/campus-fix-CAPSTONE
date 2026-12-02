@@ -132,8 +132,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const response = await fetch(`${API_BASE_URL}/api/predictions`, {
                 method: "POST",
+                headers: { "Authorization": `Bearer ${token}` },
                 body: formData
             });
+
+            if (response.status === 401) {
+                handleUnauthorized();
+                return;
+            }
 
             if (!response.ok) {
                 throw new Error(`Server error: ${response.status}`);
