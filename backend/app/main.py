@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, health, predictions, reports
+from app.api.routes import auth, health, predictions, reports, stats
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -43,3 +43,4 @@ app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(predictions.router)
 app.include_router(reports.router)
+app.include_router(stats.router)
