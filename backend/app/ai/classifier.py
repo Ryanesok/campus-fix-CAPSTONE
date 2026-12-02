@@ -1,6 +1,8 @@
 # backend/app/ai/classifier.py
 from dataclasses import dataclass
+import json
 import logging
+import os
 import time
 from typing import Dict, List, Protocol
 import numpy as np
@@ -11,8 +13,35 @@ from app.ai.preprocessing import letterbox_224
 
 logger = logging.getLogger(__name__)
 
+# Cadangan jika class_names.json pada bundle model tidak dapat dibaca.
+_DEFAULT_CLASS_NAMES: tuple[str, ...] = ("AC", "Kursi", "Lampu", "Proyektor")
+_CLASS_NAMES_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "model",
+    "CampusFix_Integration_Bundle",
+    "class_names.json",
+)
+
+
+def load_class_names(path: str = _CLASS_NAMES_PATH) -> tuple[str, ...]:
+    """Baca urutan kelas dari bundle model agar tidak berbeda dengan hasil training."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            names = json.load(f)
+        if (
+            isinstance(names, list)
+            and names
+            and all(isinstance(n, str) and n.strip() for n in names)
+        ):
+            return tuple(names)
+        logger.warning("class_names.json tidak valid, memakai daftar bawaan.")
+    except (OSError, ValueError):
+        logger.warning("class_names.json tidak dapat dibaca, memakai daftar bawaan.", exc_info=True)
+    return _DEFAULT_CLASS_NAMES
+
+
 # Urutan indeks keluaran tensor model (wajib identik dengan urutan kelas saat training)
-FACILITY_CLASS_NAMES: tuple[str, ...] = ("AC", "Kursi", "Lampu", "Proyektor")
+FACILITY_CLASS_NAMES: tuple[str, ...] = load_class_names()
 
 
 @dataclass(frozen=True)
@@ -82,6 +111,11 @@ class TfGraphModelClassifier:
 
         # Pastikan skor berada dalam bentuk distribusi probabilitas softmax [0..1]
         if not np.isclose(np.sum(raw_scores), 1.0, atol=1e-3) or np.any(raw_scores < 0):
+            logger.warning(
+                "Keluaran model bukan distribusi probabilitas (jumlah=%.4f); menerapkan softmax. "
+                "Periksa ekspor model.",
+                float(np.sum(raw_scores)),
+            )
             raw_scores = tf.nn.softmax(raw_scores).numpy()
 
         scores_list = [float(s) for s in raw_scores]

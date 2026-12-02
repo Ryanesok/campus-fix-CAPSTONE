@@ -46,6 +46,32 @@ def delete_report_photo(path: str) -> None:
         logger.warning("Gagal menghapus foto yatim di storage: %s", path, exc_info=True)
 
 
+def get_report_photo_urls(paths: list[str]) -> dict[str, str]:
+    """Buat signed URL untuk banyak foto dengan satu panggilan ke Supabase.
+    Mengembalikan hanya path yang berhasil; tidak pernah melempar error."""
+    unique_paths = list(dict.fromkeys(p for p in paths if p))
+    if not unique_paths:
+        return {}
+    settings = get_settings()
+    if not settings.supabase_url or not settings.supabase_storage_bucket:
+        return {}
+    try:
+        bucket = get_storage_client().storage.from_(settings.supabase_storage_bucket)
+        items = bucket.create_signed_urls(unique_paths, 3600)
+    except Exception:
+        logger.warning("Gagal membuat signed URL batch", exc_info=True)
+        return {}
+
+    urls: dict[str, str] = {}
+    for item in items or []:
+        if not isinstance(item, dict) or item.get("error"):
+            continue
+        url = item.get("signedURL") or item.get("signedUrl")
+        if item.get("path") and url:
+            urls[item["path"]] = url
+    return urls
+
+
 def get_report_photo_url(path: str | None) -> str | None:
     if not path:
         return None

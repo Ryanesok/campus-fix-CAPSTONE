@@ -15,6 +15,10 @@ _loaded_model_path: str | None = None
 _load_lock = threading.Lock()
 
 
+def is_model_loaded() -> bool:
+    return _model is not None
+
+
 def get_default_model_path() -> str:
     base_dir = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base_dir, "model", "CampusFix_Integration_Bundle", "saved_model")

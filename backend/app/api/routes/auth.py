@@ -66,7 +66,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> AuthResponse 
 
     except (AuthRetryableError, AuthError, httpx.HTTPError, OSError, RuntimeError) as exc:
         # Menangani kegagalan koneksi ke Supabase (mis. DNS getaddrinfo failed, 521 host unreachable, timeout)
-        if settings.app_env == "development":
+        if settings.dev_auth_enabled:
             is_admin = "admin" in str(payload.email).lower()
             role = UserRole.ADMIN.value if is_admin else UserRole.REPORTER.value
             dev_user_id = UUID(bytes=hashlib.md5(str(payload.email).encode()).digest())
@@ -111,7 +111,7 @@ def register(payload: RegisterRequest) -> AuthResponse | JSONResponse:
         return _auth_error(exc)
 
     except (AuthRetryableError, AuthError, httpx.HTTPError, OSError, RuntimeError) as exc:
-        if settings.app_env == "development":
+        if settings.dev_auth_enabled:
             dev_user_id = UUID(bytes=hashlib.md5(str(payload.email).encode()).digest())
             return AuthResponse(
                 token="dev-mock-token-reporter",

@@ -8,14 +8,19 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import CurrentUser, get_current_user, require_role
 from app.core.config import get_settings
+from app.core.images import detect_image_type, is_allowed_image
 from app.db.session import get_db
 from app.models import FacilityCategory, Report, ReportStatus, UserRole
 from app.schemas.report import ReportResponse, ReportStatusUpdate, validate_report_text
-from app.services.storage import delete_report_photo, get_report_photo_url, upload_report_photo
+from app.services.storage import (
+    delete_report_photo,
+    get_report_photo_url,
+    get_report_photo_urls,
+    upload_report_photo,
+)
 
 router = APIRouter(prefix="/api", tags=["reports"])
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
-IMAGE_SIGNATURES = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 CATEGORY_ALIASES = {
     "ac": FacilityCategory.AC,
     "kursi": FacilityCategory.KURSI,
@@ -25,10 +30,8 @@ CATEGORY_ALIASES = {
 }
 
 
-def _is_allowed_image(data: bytes) -> bool:
-    return data.startswith(IMAGE_SIGNATURES) or (
-        data[:4] == b"RIFF" and data[8:12] == b"WEBP"
-    )
+# Alias dipertahankan karena dipakai oleh tes yang sudah ada.
+_is_allowed_image = is_allowed_image
 
 
 def _get_report_or_404(report_id: UUID, db: Session, *, for_update: bool = False) -> Report:
@@ -49,13 +52,18 @@ def _parse_category(value: str, field_name: str) -> FacilityCategory:
     return category
 
 
-def _serialize_report(report: Report) -> ReportResponse:
+def _serialize_report(report: Report, photo_urls: dict[str, str] | None = None) -> ReportResponse:
     response = ReportResponse.model_validate(report)
     if not response.photo_url and report.photo_path:
-        response = response.model_copy(
-            update={"photo_url": get_report_photo_url(report.photo_path)}
-        )
+        url = (photo_urls or {}).get(report.photo_path) or get_report_photo_url(report.photo_path)
+        response = response.model_copy(update={"photo_url": url})
     return response
+
+
+def _serialize_reports(reports: list[Report]) -> list[ReportResponse]:
+    # Satu panggilan batch ke Supabase untuk semua foto, bukan satu per laporan.
+    photo_urls = get_report_photo_urls([r.photo_path for r in reports if r.photo_path])
+    return [_serialize_report(report, photo_urls) for report in reports]
 
 
 @router.post("/reports", response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
@@ -75,7 +83,8 @@ async def create_report(
     data = await photo.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail=f"Ukuran foto maksimal {settings.max_upload_mb} MB.")
-    if not _is_allowed_image(data):
+    detected_type = detect_image_type(data)
+    if detected_type is None or detected_type != photo.content_type:
         raise HTTPException(status_code=415, detail="Isi foto tidak valid.")
 
     try:
@@ -125,7 +134,7 @@ def get_my_reports(
             .order_by(Report.created_at.desc())
         )
     )
-    return [_serialize_report(report) for report in reports]
+    return _serialize_reports(reports)
 
 
 @router.get("/admin/reports", response_model=list[ReportResponse])
@@ -134,7 +143,7 @@ def get_admin_reports(
     db: Session = Depends(get_db),
 ) -> list[ReportResponse]:
     reports = list(db.scalars(select(Report).order_by(Report.created_at.desc())))
-    return [_serialize_report(report) for report in reports]
+    return _serialize_reports(reports)
 
 
 @router.patch("/admin/reports/{report_id}/status", response_model=ReportResponse)

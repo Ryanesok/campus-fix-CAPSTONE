@@ -46,7 +46,7 @@ def get_current_user(
     token = credentials.credentials
 
     # Mendukung pengujian dev/dummy token saat Supabase offline di lingkungan development
-    if settings.app_env == "development":
+    if settings.dev_auth_enabled:
         if token == "dummy-token" or token.startswith("dev-mock-token-") or token == "dev-token":
             role = UserRole.ADMIN if "admin" in token else UserRole.REPORTER
             return CurrentUser(id=UUID("00000000-0000-0000-0000-000000000001"), role=role)
@@ -60,7 +60,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
     except (AuthRetryableError, AuthError, httpx.HTTPError, OSError) as exc:
-        if settings.app_env == "development":
+        if settings.dev_auth_enabled:
             return CurrentUser(id=UUID("00000000-0000-0000-0000-000000000001"), role=UserRole.REPORTER)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -86,11 +86,11 @@ def get_current_user(
     try:
         profile = db.get(Profile, user_id)
     except Exception:
-        if settings.app_env == "development":
+        if settings.dev_auth_enabled:
             return CurrentUser(id=user_id, role=UserRole.REPORTER)
 
     if profile is None:
-        if settings.app_env == "development":
+        if settings.dev_auth_enabled:
             return CurrentUser(id=user_id, role=UserRole.REPORTER)
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Profile user belum tersedia.")
 
