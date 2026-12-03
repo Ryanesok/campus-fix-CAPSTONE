@@ -1,6 +1,6 @@
 # Handoff Frontend: Statistik Dashboard Admin
 
-Dokumen ini untuk tim frontend. Backend menyediakan satu endpoint statistik bulanan untuk dashboard admin. Status: **rencana** (belum dibangun). Bentuk respons di bawah adalah kontrak yang akan dipakai; jika ada perubahan, dokumen ini akan diperbarui.
+Dokumen ini untuk tim frontend. Backend menyediakan satu endpoint statistik bulanan untuk dashboard admin. Status: **sudah dibangun** di backend (termasuk `ai_match`). Bentuk respons di bawah adalah kontrak yang berlaku; jika ada perubahan, dokumen ini akan diperbarui. Catatan: endpoint belum diuji terhadap data Supabase asli.
 
 Rencana backend lengkap: `docs/ADMIN_STATS_PLAN.md`.
 
@@ -67,7 +67,7 @@ Authorization: Bearer <token admin>
 | `totals.change_percent` | Perubahan dibanding bulan lalu dalam persen. Bisa **negatif**. **`null`** jika bulan lalu 0. |
 | `by_category` | Selalu 5 kategori dengan urutan tetap: AC, KURSI, LAMPU, PROYEKTOR, LAINNYA. Kategori tanpa data tetap muncul dengan `count: 0`. Nilai kategori huruf besar. |
 | `daily_trend` | Satu entri per hari, hari tanpa laporan bernilai `0`. Pada **bulan berjalan** daftar berhenti di hari ini (tidak ada hari mendatang). Bulan lalu berisi semua hari. |
-| `ai_match` | **Opsional / fase 2.** `null` sampai fitur dibangun. Jika ada: `{"checked": 20, "matched": 17, "percent": 85.0}`. Bisa `null` lagi jika tidak ada data. |
+| `ai_match` | Seberapa sering kategori saran AI sama dengan kategori final pelapor. Bentuk: `{"checked": 20, "matched": 17, "percent": 85.0}`. Dihitung dari **semua laporan bulan itu yang punya kategori AI, apa pun statusnya** (bukan hanya yang diterima). **`null`** jika tidak ada laporan berkategori AI bulan itu. |
 
 ## Saran tampilan
 
@@ -75,7 +75,7 @@ Authorization: Bearer <token admin>
 - **Grafik batang atau donat:** `by_category` (properti apa yang paling sering rusak).
 - **Grafik garis atau batang harian:** `daily_trend` (tren bulan ini).
 - **Pemilih bulan (opsional):** kirim `?month=YYYY-MM`. Boleh ditunda jika belum dibutuhkan.
-- **Kartu akurasi AI:** tampilkan hanya jika `ai_match` bukan `null`.
+- **Kartu akurasi AI:** tampilkan hanya jika `ai_match` bukan `null`. Beri catatan kecil: laporan yang dikategorikan pelapor sebagai "Lainnya" selalu dihitung tidak cocok, karena AI hanya mengenal 4 kategori, sehingga persentase bisa sedikit lebih rendah.
 
 ## Kasus tepi yang harus ditangani
 
@@ -92,5 +92,5 @@ Tidak ada perubahan pada endpoint yang sudah ada, dan tidak ada migrasi database
 
 ## Catatan
 
-- Dokumen ini ditulis sebelum endpoint dibangun. Setelah endpoint selesai, backend akan memberi tahu jika bentuk respons berubah.
-- Bagian kontrak yang belum pasti: `ai_match` (fase 2) dan apakah pemilih bulan dibutuhkan.
+- Dokumen ini ditulis sebelum endpoint dibangun, lalu diperbarui setelah selesai. Backend akan memberi tahu jika bentuk respons berubah.
+- Bagian yang masih menunggu keputusan: apakah pemilih bulan dibutuhkan (endpoint sudah mendukung `?month=`).

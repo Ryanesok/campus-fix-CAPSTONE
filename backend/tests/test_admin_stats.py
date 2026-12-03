@@ -25,22 +25,27 @@ def utc(y, m, d, hh=0, mm=0):
 
 
 class _Result:
-    def __init__(self, rows):
+    def __init__(self, rows, one=(0, 0)):
         self._rows = rows
+        self._one = one
 
     def all(self):
         return self._rows
 
+    def one(self):
+        return self._one
+
 
 class FakeDB:
-    def __init__(self, rows=(), previous=0):
+    def __init__(self, rows=(), previous=0, ai=(0, 0)):
         self.rows = list(rows)
         self.previous = previous
+        self.ai = ai  # (checked, matched)
         self.statements = []
 
     def execute(self, stmt):
         self.statements.append(stmt)
-        return _Result(self.rows)
+        return _Result(self.rows, self.ai)
 
     def scalar(self, stmt):
         self.statements.append(stmt)
@@ -63,8 +68,8 @@ def _login(role=UserRole.ADMIN):
     app.dependency_overrides[get_current_user] = lambda: CurrentUser(id=uuid4(), role=role)
 
 
-def _db(rows=(), previous=0):
-    db = FakeDB(rows, previous)
+def _db(rows=(), previous=0, ai=(0, 0)):
+    db = FakeDB(rows, previous, ai)
     app.dependency_overrides[get_db] = lambda: db
     return db
 
@@ -210,3 +215,33 @@ def test_invalid_or_future_month_returns_422(value):
     _login()
     _db()
     assert client.get(URL, params={"month": value}).status_code == 422
+
+
+# ---------- phase 2: AI match ----------
+
+
+def test_ai_match_percent():
+    _login()
+    _db(ai=(20, 17))
+    assert client.get(URL).json()["ai_match"] == {"checked": 20, "matched": 17, "percent": 85.0}
+
+
+def test_ai_match_rounds_to_one_decimal():
+    _login()
+    _db(ai=(3, 1))
+    assert client.get(URL).json()["ai_match"]["percent"] == 33.3
+
+
+def test_ai_match_is_null_when_nothing_checked():
+    _login()
+    _db(ai=(0, 0))
+    assert client.get(URL).json()["ai_match"] is None
+
+
+def test_ai_match_query_ignores_status_and_excludes_missing_ai_category():
+    _login()
+    db = _db(ai=(1, 1))
+    client.get(URL)
+    sql = str(db.statements[-1].compile())  # the AI query runs last
+    assert "ai_category IS NOT NULL" in sql
+    assert "status" not in sql

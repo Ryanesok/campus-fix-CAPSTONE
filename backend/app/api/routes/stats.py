@@ -11,6 +11,7 @@ from app.core.auth import CurrentUser, require_role
 from app.db.session import get_db
 from app.models import FacilityCategory, Report, ReportStatus, UserRole
 from app.schemas.stats import (
+    AiMatch,
     CategoryCount,
     DailyCount,
     StatsPeriod,
@@ -78,6 +79,28 @@ def _count_in_range(db: Session, start: datetime, end: datetime) -> int:
     return int(db.scalar(stmt) or 0)
 
 
+def _ai_match(db: Session, start: datetime, end: datetime) -> AiMatch | None:
+    """Seberapa sering kategori AI sama dengan kategori final.
+
+    Cakupan: semua laporan bulan itu yang punya ai_category, apa pun statusnya,
+    karena akurasi AI tidak bergantung pada keputusan admin.
+    """
+    stmt = (
+        select(
+            func.count().label("checked"),
+            func.count().filter(Report.ai_category == Report.final_category).label("matched"),
+        )
+        .select_from(Report)
+        .where(Report.created_at >= start, Report.created_at < end)
+        .where(Report.ai_category.is_not(None))
+    )
+    row = db.execute(stmt).one()
+    checked, matched = int(row[0] or 0), int(row[1] or 0)
+    if checked == 0:
+        return None
+    return AiMatch(checked=checked, matched=matched, percent=round(matched / checked * 100, 1))
+
+
 @router.get("/summary", response_model=StatsSummary)
 def get_stats_summary(
     month: str | None = Query(None, description="Format YYYY-MM; default bulan berjalan (WIB)."),
@@ -140,5 +163,5 @@ def get_stats_summary(
             DailyCount(date=date(year, mon, day).isoformat(), count=count)
             for day, count in per_day.items()
         ],
-        ai_match=None,
+        ai_match=_ai_match(db, start_utc, end_utc),
     )

@@ -8,7 +8,7 @@ Request from the project lead: a statistics report in the admin dashboard showin
 |---|---|
 | What is "broken property" | Reports the admin **accepted**. Rejected and pending reports are not counted. |
 | Timezone | Asia/Jakarta (WIB, UTC+7) |
-| AI match rate | Nice-to-have extra, built last |
+| AI match rate | Nice-to-have extra, built (Phase 2) |
 
 ### Interpretation to confirm
 
@@ -64,7 +64,7 @@ Rules:
 - `by_category` always lists all five categories in a fixed order, with zero counts included.
 - `daily_trend` has one entry per day with zeros filled in. For the **current month** it stops at today, so a chart does not fall to zero for days that have not happened yet.
 - `change_percent` is `null` when the previous month has no reports (no division by zero). It can be negative.
-- `ai_match` is `null` until the optional extra is built (see Phase 2).
+- `ai_match` is `null` only when no report that month has an `ai_category` (see Phase 2).
 
 ## Design choice: aggregate in Python
 
@@ -94,7 +94,7 @@ No migration, no new dependency, no new setting.
 4. Aggregation: totals, by category, zero-filled daily trend.
 5. Register the router, run the whole suite.
 
-**Phase 2: AI match rate (nice-to-have)**
+**Phase 2: AI match rate (nice-to-have), built**
 - Share of reports in the month where `ai_category` equals `final_category`.
 - Scope: all reports submitted that month that have an `ai_category`, regardless of status, because AI accuracy has nothing to do with whether the admin accepted the report.
 - Returned as `{"checked": n, "matched": m, "percent": p}`, or `null` when `checked` is 0.
