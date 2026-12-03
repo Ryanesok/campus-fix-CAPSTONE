@@ -1,4 +1,5 @@
 # backend/app/api/routes/reports.py
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -9,9 +10,12 @@ from sqlalchemy.orm import Session
 from app.core.auth import CurrentUser, get_current_user, require_role
 from app.core.config import get_settings
 from app.core.images import detect_image_type, is_allowed_image
+from app.core.rate_limit import rate_limit
 from app.db.session import get_db
 from app.models import FacilityCategory, Report, ReportStatus, UserRole
+from app.models.sso import UserSession
 from app.schemas.report import ReportResponse, ReportStatusUpdate, validate_report_text
+from app.services.sso import report_meaningful_activity
 from app.services.storage import (
     delete_report_photo,
     get_report_photo_url,
@@ -66,7 +70,12 @@ def _serialize_reports(reports: list[Report]) -> list[ReportResponse]:
     return [_serialize_report(report, photo_urls) for report in reports]
 
 
-@router.post("/reports", response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/reports",
+    response_model=ReportResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("create_report", 15, 60))],
+)
 async def create_report(
     photo: UploadFile = File(...),
     location: str = Form(...),
@@ -119,6 +128,10 @@ async def create_report(
         await run_in_threadpool(delete_report_photo, photo_path)
         raise HTTPException(status_code=500, detail="Laporan gagal disimpan.") from exc
     db.refresh(report)
+    if current_user.session_id is not None and hasattr(db, "get"):
+        session_row = db.get(UserSession, current_user.session_id)
+        if session_row is not None:
+            report_meaningful_activity(session_row, "create_report", settings)
     return _serialize_report(report)
 
 
@@ -167,7 +180,14 @@ def update_report_status(
             detail=f"Status {report.status.value} tidak dapat diubah menjadi {update.status.value}.",
         )
     report.status = update.status
-    report.admin_note = update.admin_note
+    if update.admin_note is not None:
+        report.admin_note = update.admin_note
+    report.status_changed_by = _admin.id
+    report.status_changed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(report)
+    if _admin.session_id is not None and hasattr(db, "get"):
+        session_row = db.get(UserSession, _admin.session_id)
+        if session_row is not None:
+            report_meaningful_activity(session_row, "update_report_status", get_settings())
     return _serialize_report(report)

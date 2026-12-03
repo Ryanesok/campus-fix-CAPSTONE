@@ -35,7 +35,14 @@ def _fake_db():
 
 def _production():
     return patch.object(
-        auth_module, "get_settings", return_value=Settings(_env_file=None, app_env="production")
+        auth_module,
+        "get_settings",
+        return_value=Settings(
+            _env_file=None,
+            app_env="production",
+            local_login_allowed_emails="user@kampus.ac.id,admin@kampus.ac.id",
+            disable_public_register=False,
+        ),
     )
 
 

@@ -7,10 +7,16 @@ import httpx
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.config import Settings
+from app.db.session import get_db
 from app.main import app
 from app.models import UserRole
 
 client = TestClient(app)
+
+
+class _EmptyDB:
+    def close(self):
+        pass
 
 
 def test_me_requires_token():
@@ -30,17 +36,25 @@ def test_me_returns_authenticated_user():
     assert response.json() == {"id": str(user.id), "role": "admin"}
 
 
-def test_login_invalid_credentials_returns_400():
-    response = client.post(
-        "/api/auth/login",
-        json={"email": "wrong@kampus.ac.id", "password": "wrongpassword"},
-    )
-    # Harus mengembalikan respons JSON valid (400 atau 200 dev fallback), tidak crash dengan 500 ASGI error
-    assert response.status_code in {200, 400}
+def test_login_without_allowlist_is_denied():
+    app.dependency_overrides[get_db] = lambda: _EmptyDB()
+    try:
+        response = client.post(
+            "/api/auth/login",
+            json={"email": "wrong@kampus.ac.id", "password": "wrongpassword"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 403
 
 
 def test_login_handles_connection_error_gracefully():
-    dev = Settings(_env_file=None, app_env="development", allow_dev_auth=True)
+    dev = Settings(
+        _env_file=None,
+        app_env="development",
+        allow_dev_auth=True,
+        local_login_allowed_emails="dev-admin@campusfix.local",
+    )
     with patch("app.api.routes.auth.get_settings", return_value=dev), patch(
         "app.api.routes.auth.get_supabase_auth_client"
     ) as mock_client:
@@ -49,7 +63,7 @@ def test_login_handles_connection_error_gracefully():
         )
         response = client.post(
             "/api/auth/login",
-            json={"email": "admin@kampus.ac.id", "password": "password123"},
+            json={"email": "dev-admin@campusfix.local", "password": "password123"},
         )
         assert response.status_code == 200
         data = response.json()
@@ -64,7 +78,11 @@ def test_development_env_alone_does_not_enable_dev_auth():
 
 
 def test_login_offline_fallback_disabled_without_allow_dev_auth():
-    dev_without_flag = Settings(_env_file=None, app_env="development")
+    dev_without_flag = Settings(
+        _env_file=None,
+        app_env="development",
+        local_login_allowed_emails="admin@kampus.ac.id",
+    )
     with patch("app.api.routes.auth.get_settings", return_value=dev_without_flag), patch(
         "app.api.routes.auth.get_supabase_auth_client"
     ) as mock_client:

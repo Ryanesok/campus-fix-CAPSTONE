@@ -2,11 +2,12 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, health, predictions, reports, stats
+from app.api.routes import auth, health, predictions, reports, sso, stats
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -19,8 +20,31 @@ def _preload_model() -> None:
     get_model()
 
 
+def validate_startup_security() -> None:
+    current = get_settings()
+    if current.app_env.strip().lower() == "production" and current.allow_dev_auth:
+        raise RuntimeError("ALLOW_DEV_AUTH tidak boleh bernilai true saat APP_ENV=production.")
+    if current.sso_enabled:
+        required = {
+            "MYSUKA_ISSUER": current.mysuka_issuer,
+            "MYSUKA_CLIENT_ID": current.mysuka_client_id,
+            "MYSUKA_CLIENT_SECRET": current.mysuka_client_secret,
+            "MYSUKA_CALLBACK_URL": current.mysuka_callback_url,
+            "MYSUKA_JWKS_URL": current.mysuka_jwks_url,
+            "MYSUKA_LAUNCH_URL": current.mysuka_launch_url,
+            "MYSUKA_EXCHANGE_URL": current.mysuka_exchange_url,
+            "SESSION_SECRET": current.session_secret,
+        }
+        missing = [name for name, val in required.items() if not str(val).strip()]
+        if missing:
+            raise RuntimeError(
+                f"SSO_ENABLED=true tetapi konfigurasi berikut belum diisi: {', '.join(missing)}"
+            )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    validate_startup_security()
     if settings.preload_model:
         try:
             await run_in_threadpool(_preload_model)
@@ -35,12 +59,32 @@ app = FastAPI(title="Campus Fix API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Terjadi kesalahan internal pada server."},
+    )
 
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(sso.router)
 app.include_router(predictions.router)
 app.include_router(reports.router)
 app.include_router(stats.router)

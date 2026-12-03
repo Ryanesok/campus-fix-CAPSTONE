@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     app_env: str = "production"
     # Gerbang tambahan untuk token mock/fallback offline. Harus true DAN app_env=development.
     allow_dev_auth: bool = False
+    dev_admin_email: str = "dev-admin@campusfix.local"
     # Muat model AI saat server start agar request prediksi pertama tidak lambat.
     preload_model: bool = True
     cors_origins: str = "http://localhost:5500"
@@ -29,6 +30,43 @@ class Settings(BaseSettings):
     # Daur ulang koneksi (detik) agar tidak memakai koneksi yang sudah ditutup pooler.
     db_pool_recycle: int = 1800
     max_upload_mb: int = 5
+
+    # My-SUKA SSO configuration
+    sso_enabled: bool = False
+    mysuka_issuer: str = "https://mysuka.web.id"
+    mysuka_client_id: str = "campusfix"
+    mysuka_client_secret: str = ""
+    mysuka_callback_url: str = "https://mysuka.web.id/campusfix/sso-callback"
+    mysuka_jwks_url: str = "https://mysuka.web.id/.well-known/jwks.json"
+    mysuka_launch_url: str = "https://mysuka.web.id/api/sso/launch"
+    mysuka_exchange_url: str = "https://mysuka.web.id/api/sso/exchange"
+    mysuka_portal_dashboard_url: str = "https://mysuka.web.id/dashboard"
+    mysuka_dashboard_path: str = "/campusfix/dashboard"
+    mysuka_status_url: str = ""
+    mysuka_activity_url: str = ""
+    local_login_allowed_emails: str = ""
+    disable_public_register: bool = True
+
+    # Server-side session & cookie configuration
+    session_secret: str = ""
+    session_cookie_name: str = "campusfix_session"
+    csrf_cookie_name: str = "campusfix_csrf"
+    session_cookie_secure: bool = True
+    session_cookie_samesite: str = "lax"
+    session_cookie_path: str = "/"
+    session_idle_minutes: int = 30
+    session_idle_warning_minutes: int = 2
+    session_absolute_hours: int = 8
+    session_central_check_seconds: int = 180
+    sso_clock_skew_seconds: int = 30
+
+    @property
+    def local_login_allowlist(self) -> set[str]:
+        return {
+            e.strip().lower()
+            for e in self.local_login_allowed_emails.split(",")
+            if e.strip()
+        }
 
     @property
     def dev_auth_enabled(self) -> bool:

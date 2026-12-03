@@ -8,14 +8,23 @@ from app.ai.preprocessing import ImageDecodeError
 from app.core.auth import CurrentUser, get_current_user
 from app.core.config import Settings, get_settings
 from app.core.images import is_allowed_image
+from app.core.rate_limit import rate_limit
 from app.schemas.prediction import PredictionResponse
 
 router = APIRouter(tags=["predictions"])
 
 
 
-@router.post("/api/predictions", response_model=PredictionResponse)
-@router.post("/api/ai/predict", response_model=PredictionResponse)
+@router.post(
+    "/api/predictions",
+    response_model=PredictionResponse,
+    dependencies=[Depends(rate_limit("predictions", 30, 60))],
+)
+@router.post(
+    "/api/ai/predict",
+    response_model=PredictionResponse,
+    dependencies=[Depends(rate_limit("predictions", 30, 60))],
+)
 async def predict(
     photo: UploadFile = File(...),
     _user: CurrentUser = Depends(get_current_user),

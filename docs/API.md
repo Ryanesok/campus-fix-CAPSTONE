@@ -8,7 +8,7 @@ Dokumentasi interaktif: `/docs` saat backend berjalan.
 |---|---|---|
 | GET | `/health` | Cek status layanan |
 | POST | `/api/auth/login` | Login dengan email dan password |
-| POST | `/api/auth/register` | Registrasi pelapor |
+| POST | `/api/auth/register` | Registrasi pelapor; dinonaktifkan secara default (`410 Gone`) |
 | GET | `/api/auth/me` | Memvalidasi token dan mengembalikan user aktif |
 | POST | `/api/predictions` | Prediksi kategori dari satu foto |
 | POST | `/api/reports` | Pelapor mengirim laporan |
@@ -35,6 +35,10 @@ Login dan registrasi mengembalikan response yang dipakai frontend:
   }
 }
 ```
+
+Login lokal hanya tersedia untuk email yang tercantum di `LOCAL_LOGIN_ALLOWED_EMAILS`.
+Jika allowlist kosong, semua login lokal ditolak. Registrasi publik dinonaktifkan
+secara default; aktifkan `DISABLE_PUBLIC_REGISTER=false` hanya jika memang diperlukan.
 
 Role selalu dibaca dari `public.profiles`, bukan dari input frontend.
 Role `admin` hanya dapat diberikan melalui database atau dashboard Supabase.
