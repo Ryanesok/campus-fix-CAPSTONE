@@ -1,4 +1,4 @@
-const API_BASE_URL = "https://campusfix-api.ahmadnajib.eu.cc";
+const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
 const LOGIN_PAGE_URL = "login.html";
 
 function cekSesiKedaluwarsa() {

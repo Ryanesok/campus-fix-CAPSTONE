@@ -1,5 +1,5 @@
 // frontend/js/login.js
-const API_BASE_URL = "https://campusfix-api.ahmadnajib.eu.cc";
+const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
 const DEFAULT_SESSION_MS = 60 * 60 * 1000; // Fallback 1 jam jika token tidak memiliki claim exp
 
 function parseJwtExpMs(token) {

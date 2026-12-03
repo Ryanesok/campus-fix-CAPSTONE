@@ -1,4 +1,3 @@
-// frontend/js/admin.js
 const LOGIN_PAGE_URL = "login.html";
 
 function cekSesiKedaluwarsa() {
@@ -35,9 +34,11 @@ document.addEventListener("visibilitychange", () => {
     if (!document.hidden && cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
 });
 
-const API_BASE_URL = "https://campusfix-api.ahmadnajib.eu.cc";
+const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
 
-let semuaDataLaporan = []; 
+let semuaDataLaporan = [];
+let chartCategoryInstance = null;
+let chartTrendInstance = null;
 
 function bukaLightboxAdmin(src) {
     if (!src) return;
@@ -69,7 +70,15 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
+    ambilStatistikAdmin();
     ambilSemuaLaporan();
+
+    const filterBulanStats = document.getElementById("filterBulanStats");
+    if (filterBulanStats) {
+        filterBulanStats.addEventListener("change", (e) => {
+            ambilStatistikAdmin(e.target.value);
+        });
+    }
 
     document.getElementById("filterStatus").addEventListener("change", filterTabelLaporan);
 
@@ -107,6 +116,321 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }, true);
 });
+
+// --- HELPER TANGGAL WIB MURNI (TANPA KONVERSI UTC) ---
+const NAMA_BULAN_PENDEK = ["", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const NAMA_BULAN_PANJANG = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+function formatTanggalYmdPendek(ymd) {
+    if (!ymd || typeof ymd !== "string") return "-";
+    const parts = ymd.split("-");
+    if (parts.length !== 3) return ymd;
+    const bulanIdx = parseInt(parts[1], 10);
+    return `${parts[2]} ${NAMA_BULAN_PENDEK[bulanIdx] || parts[1]}`;
+}
+
+function formatBulanYmPanjang(ym) {
+    if (!ym || typeof ym !== "string") return "-";
+    const parts = ym.split("-");
+    if (parts.length !== 2) return ym;
+    const bulanIdx = parseInt(parts[1], 10);
+    return `${NAMA_BULAN_PANJANG[bulanIdx] || parts[1]} ${parts[0]}`;
+}
+
+function formatLabelKategoriStats(rawCat) {
+    const mapLabel = {
+        "AC": "AC",
+        "KURSI": "Kursi",
+        "LAMPU": "Lampu",
+        "PROYEKTOR": "Proyektor",
+        "LAINNYA": "Lainnya"
+    };
+    const key = (rawCat || "").toUpperCase();
+    return mapLabel[key] || rawCat || "Lainnya";
+}
+
+// --- STATISTIK BULANAN ADMIN ---
+async function ambilStatistikAdmin(monthParam = "") {
+    const alertErr = document.getElementById("statsAlertError");
+    const periodeLabel = document.getElementById("statsPeriodeLabel");
+    if (alertErr) alertErr.classList.add("d-none");
+
+    const query = monthParam ? `?month=${encodeURIComponent(monthParam)}` : "";
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/admin/stats/summary${query}`, {
+            method: "GET",
+            headers: {
+                "Authorization": `Bearer ${localStorage.getItem("campusfix_token")}`
+            }
+        });
+
+        if (response.status === 401) {
+            paksaLogoutSesiHabis();
+            return;
+        }
+
+        if (response.status === 403) {
+            alert("Akses ditolak! Anda tidak memiliki hak akses admin.");
+            window.location.href = LOGIN_PAGE_URL;
+            return;
+        }
+
+        if (!response.ok) {
+            const errData = await response.json().catch(() => ({}));
+            const msg = Array.isArray(errData.detail)
+                ? errData.detail.map(item => item.msg).join(", ")
+                : (errData.detail || errData.message || `Gagal memuat statistik (${response.status})`);
+            throw new Error(msg);
+        }
+
+        const data = await response.json();
+        renderStatistikAdmin(data);
+    } catch (error) {
+        console.error("Error Fetching Admin Stats:", error);
+        if (periodeLabel) periodeLabel.textContent = "Ringkasan statistik bulanan tidak tersedia.";
+        if (alertErr) {
+            alertErr.textContent = error.message || "Terjadi kesalahan saat memuat statistik dashboard.";
+            alertErr.classList.remove("d-none");
+        }
+    }
+}
+
+function renderStatistikAdmin(data) {
+    const period = data.period || {};
+    const totals = data.totals || {};
+    const byCategory = Array.isArray(data.by_category) ? data.by_category : [];
+    const dailyTrend = Array.isArray(data.daily_trend) ? data.daily_trend : [];
+    const aiMatch = data.ai_match;
+
+    // Sinkronkan input pemilih bulan
+    const filterBulanStats = document.getElementById("filterBulanStats");
+    if (filterBulanStats && period.month) {
+        filterBulanStats.value = period.month;
+        if (period.is_current_month) {
+            filterBulanStats.max = period.month;
+        }
+    }
+
+    // Label periode
+    const periodeLabel = document.getElementById("statsPeriodeLabel");
+    if (periodeLabel && period.month) {
+        const namaBulan = formatBulanYmPanjang(period.month);
+        const rentang = (period.start && period.end)
+            ? ` (${formatTanggalYmdPendek(period.start)} – ${formatTanggalYmdPendek(period.end)} WIB)`
+            : "";
+        periodeLabel.textContent = `Periode: ${namaBulan}${rentang}`;
+    }
+
+    // Kartu angka utama
+    const broken = Number(totals.broken || 0);
+    const inProgress = Number(totals.in_progress || 0);
+    const completed = Number(totals.completed || 0);
+    const prevMonth = Number(totals.previous_month || 0);
+    const changePercent = totals.change_percent;
+
+    document.getElementById("statBrokenCount").textContent = broken;
+    document.getElementById("statInProgressCount").textContent = inProgress;
+    document.getElementById("statCompletedCount").textContent = completed;
+
+    // Trend badge perbandingan bulan lalu (tangani null dengan aman)
+    const trendBadge = document.getElementById("statTrendBadge");
+    const prevMonthText = document.getElementById("statPrevMonthText");
+
+    if (changePercent === null || changePercent === undefined || Number.isNaN(Number(changePercent))) {
+        trendBadge.innerHTML = `<i class="bi bi-dash"></i> Baru`;
+        trendBadge.setAttribute("style", "background-color: rgba(255,255,255,0.16); color: #FFFFFF;");
+        prevMonthText.textContent = `Bulan lalu: ${prevMonth} laporan`;
+    } else {
+        const numPct = Number(changePercent);
+        if (numPct > 0) {
+            trendBadge.innerHTML = `<i class="bi bi-arrow-up-short"></i> +${numPct.toFixed(1)}%`;
+            trendBadge.setAttribute("style", "background-color: #FEF3E7; color: #A8540A;");
+        } else if (numPct < 0) {
+            trendBadge.innerHTML = `<i class="bi bi-arrow-down-short"></i> ${numPct.toFixed(1)}%`;
+            trendBadge.setAttribute("style", "background-color: #E4F1E8; color: #155E38;");
+        } else {
+            trendBadge.innerHTML = `<i class="bi bi-dash"></i> 0%`;
+            trendBadge.setAttribute("style", "background-color: rgba(255,255,255,0.16); color: #FFFFFF;");
+        }
+        prevMonthText.textContent = `vs ${prevMonth} bulan lalu`;
+    }
+
+    // Kartu Akurasi AI (tampilkan hanya jika ai_match != null)
+    const mainCols = document.querySelectorAll(".stats-main-col");
+    const cardAiCol = document.getElementById("cardAiAccuracyCol");
+
+    if (aiMatch && typeof aiMatch === "object") {
+        mainCols.forEach(col => {
+            col.classList.remove("col-md-4");
+            col.classList.add("col-md-3");
+        });
+        cardAiCol.classList.remove("d-none");
+
+        const pct = typeof aiMatch.percent === "number" ? aiMatch.percent.toFixed(1) : "0.0";
+        document.getElementById("statAiPercent").textContent = `${pct}%`;
+        document.getElementById("statAiDetail").textContent = `${aiMatch.matched ?? 0} dari ${aiMatch.checked ?? 0} laporan cocok`;
+    } else {
+        cardAiCol.classList.add("d-none");
+        mainCols.forEach(col => {
+            col.classList.remove("col-md-3");
+            col.classList.add("col-md-4");
+        });
+    }
+
+    renderChartKategori(byCategory);
+    renderChartTrenHarian(dailyTrend);
+}
+
+function renderChartKategori(byCategory) {
+    const emptyEl = document.getElementById("emptyChartCategory");
+    const wrapperEl = document.getElementById("wrapperChartCategory");
+    const canvas = document.getElementById("chartByCategory");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    const totalKategori = byCategory.reduce((acc, item) => acc + Number(item.count || 0), 0);
+
+    if (chartCategoryInstance) {
+        chartCategoryInstance.destroy();
+        chartCategoryInstance = null;
+    }
+
+    if (byCategory.length === 0 || totalKategori === 0) {
+        wrapperEl.classList.add("d-none");
+        emptyEl.classList.remove("d-none");
+        return;
+    }
+
+    emptyEl.classList.add("d-none");
+    wrapperEl.classList.remove("d-none");
+
+    const labels = byCategory.map(item => formatLabelKategoriStats(item.category));
+    const values = byCategory.map(item => Number(item.count || 0));
+
+    chartCategoryInstance = new Chart(canvas.getContext("2d"), {
+        type: "bar",
+        data: {
+            labels,
+            datasets: [{
+                label: "Jumlah Kerusakan",
+                data: values,
+                backgroundColor: ["#155E38", "#1C5DA8", "#C59B27", "#0F4A2C", "#5E6E63"],
+                borderRadius: 8,
+                maxBarThickness: 42
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => ` ${ctx.parsed.y} laporan`
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: "#14261B",
+                        font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: "600" }
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0,
+                        color: "#44574B",
+                        font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
+                    },
+                    grid: { color: "#E4F1E8" }
+                }
+            }
+        }
+    });
+}
+
+function renderChartTrenHarian(dailyTrend) {
+    const emptyEl = document.getElementById("emptyChartTrend");
+    const wrapperEl = document.getElementById("wrapperChartTrend");
+    const canvas = document.getElementById("chartDailyTrend");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    const totalHarian = dailyTrend.reduce((acc, item) => acc + Number(item.count || 0), 0);
+
+    if (chartTrendInstance) {
+        chartTrendInstance.destroy();
+        chartTrendInstance = null;
+    }
+
+    if (dailyTrend.length === 0 || totalHarian === 0) {
+        wrapperEl.classList.add("d-none");
+        emptyEl.classList.remove("d-none");
+        return;
+    }
+
+    emptyEl.classList.add("d-none");
+    wrapperEl.classList.remove("d-none");
+
+    const labels = dailyTrend.map(item => formatTanggalYmdPendek(item.date));
+    const values = dailyTrend.map(item => Number(item.count || 0));
+
+    chartTrendInstance = new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: {
+            labels,
+            datasets: [{
+                label: "Laporan Diterima",
+                data: values,
+                borderColor: "#155E38",
+                backgroundColor: "rgba(21, 94, 56, 0.12)",
+                borderWidth: 2.5,
+                fill: true,
+                tension: 0.3,
+                pointBackgroundColor: "#155E38",
+                pointBorderColor: "#FFFFFF",
+                pointBorderWidth: 1.5,
+                pointRadius: 3.5,
+                pointHoverRadius: 5
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: (ctx) => ` ${ctx.parsed.y} laporan`
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        maxRotation: 0,
+                        autoSkip: true,
+                        maxTicksLimit: 10,
+                        color: "#44574B",
+                        font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
+                    }
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0,
+                        color: "#44574B",
+                        font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
+                    },
+                    grid: { color: "#E4F1E8" }
+                }
+            }
+        }
+    });
+}
 
 function formatWaktuAdmin(isoString) {
     if (!isoString) return { singkat: "-", jam: "", lengkap: "-" };
@@ -202,7 +526,7 @@ function resolvePhotoUrl(report) {
     return `${API_BASE_URL}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
 }
 
-// --- AMBIL DATA ---
+// --- AMBIL DATA LAPORAN ---
 async function ambilSemuaLaporan() {
     const tbodyLaporan = document.getElementById("tbodyLaporan");
     const dataKosongRow = document.getElementById("dataKosongRow");
@@ -453,6 +777,8 @@ async function prosesPembaruanStatus(e) {
             const modalInstance = bootstrap.Modal.getInstance(modalEl);
             modalInstance.hide();
 
+            const bulanAktif = document.getElementById("filterBulanStats")?.value || "";
+            ambilStatistikAdmin(bulanAktif);
             ambilSemuaLaporan();
         } else {
             const errData = await response.json().catch(() => ({}));
