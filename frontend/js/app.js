@@ -1,4 +1,3 @@
-// frontend/js/app.js
 const LOGIN_PAGE_URL = "pages/login.html";
 
 function cekSesiKedaluwarsa() {
@@ -35,10 +34,20 @@ document.addEventListener("visibilitychange", () => {
     if (!document.hidden && cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
 });
 
-// Base URL Backend API Python
-const API_BASE_URL = "https://campusfix-api.ahmadnajib.eu.cc";
+// Base URL Backend API (ambil dari js/config.js)
+const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function extractApiError(errorData, fallbackMsg) {
+    if (!errorData) return fallbackMsg;
+    if (Array.isArray(errorData.detail)) {
+        return errorData.detail
+            .map(err => `${err.loc ? err.loc.join(".") + ": " : ""}${err.msg}`)
+            .join(", ");
+    }
+    return errorData.detail || errorData.message || fallbackMsg;
+}
 
 document.addEventListener("DOMContentLoaded", () => {
 
@@ -125,14 +134,16 @@ document.addEventListener("DOMContentLoaded", () => {
         previewContainer.classList.remove("d-none");
         loadingAI.classList.remove("d-none");
 
-        // Kirim foto ke backend
+        // Kirim foto ke backend dengan token Authorization
         try {
             const formData = new FormData();
             formData.append("photo", file);
 
             const response = await fetch(`${API_BASE_URL}/api/predictions`, {
                 method: "POST",
-                headers: { "Authorization": `Bearer ${token}` },
+                headers: {
+                    "Authorization": `Bearer ${token}`
+                },
                 body: formData
             });
 
@@ -142,7 +153,9 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             if (!response.ok) {
-                throw new Error(`Server error: ${response.status}`);
+                const errData = await response.json().catch(() => ({}));
+                const errMsg = extractApiError(errData, `Server error (${response.status})`);
+                throw new Error(errMsg);
             }
 
             const result = await response.json();
@@ -167,7 +180,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
             teksSaranAI.innerHTML = `Saran AI: <strong>${displayLabel || rawCategory}</strong> (Keyakinan: ${persen}%)`;
 
-
             if (confidence >= 0.7 && displayLabel) {
                 alertSaranAI.className = "alert alert-custom alert-ds-success py-3 px-3 mb-3";
                 const hasUpperOption = Boolean(kategoriFinal.querySelector(`option[value="${upperCategory}"]`));
@@ -182,7 +194,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
             console.error("Kesalahan Prediksi AI:", error);
             alertSaranAI.className = "alert alert-custom alert-ds-danger py-3 px-3 mb-3";
-            teksSaranAI.innerHTML = `Gagal memproses gambar dengan AI. Silakan pilih kategori secara manual.`;
+            teksSaranAI.innerHTML = `Gagal memproses gambar dengan AI (${error.message}). Silakan pilih kategori secara manual.`;
             alertSaranAI.classList.remove("d-none");
         } finally {
             loadingAI.classList.add("d-none");
@@ -254,10 +266,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 detailContainer.classList.add("d-none");
                 alertSaranAI.classList.add("d-none");
             } else {
-                const errorData = await response.json();
-                const detailMsg = Array.isArray(errorData.detail)
-                    ? errorData.detail.map(err => `${err.loc ? err.loc.join(".") + ": " : ""}${err.msg}`).join("\n")
-                    : (errorData.detail || errorData.message || "Kesalahan server");
+                const errorData = await response.json().catch(() => ({}));
+                const detailMsg = extractApiError(errorData, "Laporan gagal disimpan.");
                 alert(`Gagal mengirim laporan:\n${detailMsg}`);
             }
         } catch (error) {
