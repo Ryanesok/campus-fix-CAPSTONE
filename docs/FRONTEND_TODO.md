@@ -17,16 +17,20 @@ const response = await fetch(`${API_BASE_URL}/api/predictions`, {
 ```
 
 Catatan:
+
 - Jangan set `Content-Type` secara manual. Browser harus menambahkan boundary multipart untuk `FormData`.
 - Disarankan: tangani 401 seperti pemanggilan lain agar sesi yang habis otomatis logout:
+
   ```js
   if (response.status === 401) { handleUnauthorized(); return; }
   ```
+
   letakkan sebelum pengecekan `!response.ok`.
 
 ## 2. WAJIB sebelum deploy: `API_BASE_URL`
 
 Nilai `const API_BASE_URL = "http://127.0.0.1:8000";` masih hardcode di:
+
 - `frontend/js/app.js`
 - `frontend/js/admin.js`
 - `frontend/js/login.js`

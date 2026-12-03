@@ -58,7 +58,7 @@ Authorization: Bearer <token admin>
 ## Penjelasan field
 
 | Field | Keterangan |
-|---|---|
+| --- | --- |
 | `period` | Bulan yang dihitung. `start` dan `end` berupa tanggal WIB (`YYYY-MM-DD`). |
 | `totals.broken` | Total properti rusak bulan ini (`in_progress` + `completed`). |
 | `totals.in_progress` | Sudah diterima, belum selesai. |

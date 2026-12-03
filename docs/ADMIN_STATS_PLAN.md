@@ -5,7 +5,7 @@ Request from the project lead: a statistics report in the admin dashboard showin
 ## Decisions (from the lead)
 
 | Topic | Decision |
-|---|---|
+| --- | --- |
 | What is "broken property" | Reports the admin **accepted**. Rejected and pending reports are not counted. |
 | Timezone | Asia/Jakarta (WIB, UTC+7) |
 | AI match rate | Nice-to-have extra, built (Phase 2) |
@@ -61,6 +61,7 @@ Status flow is `pending -> accepted -> completed`. A completed report was accept
 ```
 
 Rules:
+
 - `by_category` always lists all five categories in a fixed order, with zero counts included.
 - `daily_trend` has one entry per day with zeros filled in. For the **current month** it stops at today, so a chart does not fall to zero for days that have not happened yet.
 - `change_percent` is `null` when the previous month has no reports (no division by zero). It can be negative.
@@ -76,7 +77,7 @@ The query fetches only `created_at`, `final_category` and `status` for reports i
 ## Files
 
 | File | Change |
-|---|---|
+| --- | --- |
 | `backend/app/schemas/stats.py` | New: response models |
 | `backend/app/api/routes/stats.py` | New: route and month/timezone logic |
 | `backend/app/main.py` | Register the new router |
@@ -88,6 +89,7 @@ No migration, no new dependency, no new setting.
 ## Phases
 
 **Phase 1: core (required)**
+
 1. Response schemas.
 2. Month parsing and range: Jakarta month start/end converted to UTC, `[start, next_month_start)`.
 3. Queries: month rows (status in accepted/completed) and the previous-month count.
@@ -95,6 +97,7 @@ No migration, no new dependency, no new setting.
 5. Register the router, run the whole suite.
 
 **Phase 2: AI match rate (nice-to-have), built**
+
 - Share of reports in the month where `ai_category` equals `final_category`.
 - Scope: all reports submitted that month that have an `ai_category`, regardless of status, because AI accuracy has nothing to do with whether the admin accepted the report.
 - Returned as `{"checked": n, "matched": m, "percent": p}`, or `null` when `checked` is 0.
