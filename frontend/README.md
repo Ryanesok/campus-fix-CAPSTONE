@@ -18,6 +18,12 @@ Jika memakai Next.js, gunakan prefix `NEXT_PUBLIC_`. Jangan memasukkan
 Lihat [`docs/FRONTEND_AI_HANDOFF.md`](../docs/FRONTEND_AI_HANDOFF.md) untuk
 kontrak endpoint, autentikasi, upload foto, dan integrasi AI.
 
+## Konfigurasi & Base Path
+
+- `frontend/js/config.js` wajib mendefinisikan `window.CAMPUSFIX_CONFIG.API_BASE_URL` (tidak ada fallback URL hard-coded di script lain; halaman akan menampilkan banner error jika config hilang).
+- Opsional: `window.CAMPUSFIX_CONFIG.BASE_PATH` (default otomatis mendeteksi `/campusfix` jika diakses di bawah prefix `/campusfix/`, atau `""` untuk root).
+- Helper bersama berada di `frontend/js/common.js` (`escapeHtml`, `getApiBaseUrl`, `resolveSafePhotoUrl`, `appUrl`) dan manajemen sesi berada di `frontend/js/session.js`.
+
 # Command Untuk Login Via Inspect - Console (Pelapor)
 localStorage.setItem('campusfix_token', 'dummy-token'); localStorage.setItem('campusfix_role', 'pelapor'); window.location.href = '../index.html';
 

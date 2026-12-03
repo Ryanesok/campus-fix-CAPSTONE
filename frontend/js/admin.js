@@ -1,40 +1,8 @@
-const LOGIN_PAGE_URL = "login.html";
+const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
+const { escapeHtml, resolveSafePhotoUrl, appUrl, apiFetch } = window.CampusFixCommon;
+const { fetchCurrentSession, forceLogoutExpired, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
 
-function cekSesiKedaluwarsa() {
-    const token = localStorage.getItem("campusfix_token");
-    if (!token) return true;
-
-    let expMs = Number(localStorage.getItem("campusfix_token_exp") || 0);
-    try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-            const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-            if (typeof payload.exp === "number") expMs = payload.exp * 1000;
-        }
-    } catch {}
-
-    return expMs > 0 && Date.now() >= (expMs - 10000);
-}
-
-function paksaLogoutSesiHabis() {
-    localStorage.removeItem("campusfix_token");
-    localStorage.removeItem("campusfix_role");
-    localStorage.removeItem("campusfix_token_exp");
-    window.location.href = `${LOGIN_PAGE_URL}?expired=1`;
-}
-
-// Jalankan pengecekan langsung saat halaman dibuka, setiap 15 detik, dan saat tab kembali aktif
-if (cekSesiKedaluwarsa()) {
-    paksaLogoutSesiHabis();
-}
-setInterval(() => {
-    if (cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
-}, 15000);
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
-});
-
-const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
+let currentAuthSource = "local";
 
 let semuaDataLaporan = [];
 let chartCategoryInstance = null;
@@ -59,15 +27,18 @@ function tutupLightboxAdmin() {
     lb.classList.remove("d-flex");
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
 
-    const token = localStorage.getItem("campusfix_token");
-    const role = localStorage.getItem("campusfix_role");
-    
-    if (!token || role !== "admin") {
+    const me = await fetchCurrentSession(API_BASE_URL);
+    if (!me || me.role !== "admin") {
         alert("Akses ditolak! Anda bukan admin.");
-        window.location.href = LOGIN_PAGE_URL;
+        window.location.href = appUrl("pages/login.html");
         return;
+    }
+
+    currentAuthSource = me.auth_source || "local";
+    if (me.session) {
+        scheduleIdleWarning(me.session, currentAuthSource);
     }
 
     ambilStatistikAdmin();
@@ -99,12 +70,43 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("formProsesLaporan").addEventListener("submit", prosesPembaruanStatus);
 
-    document.getElementById("btnLogout").addEventListener("click", () => {
-        localStorage.removeItem("campusfix_token");
-        localStorage.removeItem("campusfix_role");
-        localStorage.removeItem("campusfix_token_exp");
-        window.location.href = LOGIN_PAGE_URL;
-    });
+    const btnLogout = document.getElementById("btnLogout");
+    if (btnLogout) {
+        if (currentAuthSource === "mysuka") {
+            const portalLink = document.createElement("a");
+            portalLink.href = "https://mysuka.web.id/dashboard";
+            portalLink.className = "btn btn-nav-logout";
+            portalLink.textContent = "Kembali ke My-SUKA";
+            btnLogout.replaceWith(portalLink);
+        } else {
+            btnLogout.addEventListener("click", () => {
+                logoutAndRedirect(API_BASE_URL);
+            });
+        }
+    }
+
+    const modalFotoLaporan = document.getElementById("modalFotoLaporan");
+    if (modalFotoLaporan) {
+        modalFotoLaporan.addEventListener("click", () => bukaLightboxAdmin(modalFotoLaporan.src));
+    }
+
+    const lightboxFotoAdmin = document.getElementById("lightboxFotoAdmin");
+    if (lightboxFotoAdmin) {
+        lightboxFotoAdmin.addEventListener("click", tutupLightboxAdmin);
+    }
+
+    const tbodyLaporan = document.getElementById("tbodyLaporan");
+    if (tbodyLaporan) {
+        tbodyLaporan.addEventListener("click", (e) => {
+            const btn = e.target.closest("button[data-report-id]");
+            if (!btn) return;
+            const reportId = btn.getAttribute("data-report-id");
+            const report = semuaDataLaporan.find((r) => String(r.id) === reportId);
+            if (report) {
+                bukaModalProses(report);
+            }
+        });
+    }
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
@@ -158,21 +160,18 @@ async function ambilStatistikAdmin(monthParam = "") {
     const query = monthParam ? `?month=${encodeURIComponent(monthParam)}` : "";
 
     try {
-        const response = await fetch(`${API_BASE_URL}/api/admin/stats/summary${query}`, {
-            method: "GET",
-            headers: {
-                "Authorization": `Bearer ${localStorage.getItem("campusfix_token")}`
-            }
+        const response = await apiFetch(`${API_BASE_URL}/api/admin/stats/summary${query}`, {
+            method: "GET"
         });
 
         if (response.status === 401) {
-            paksaLogoutSesiHabis();
+            forceLogoutExpired(currentAuthSource);
             return;
         }
 
         if (response.status === 403) {
             alert("Akses ditolak! Anda tidak memiliki hak akses admin.");
-            window.location.href = LOGIN_PAGE_URL;
+            window.location.href = appUrl("pages/login.html");
             return;
         }
 
@@ -516,14 +515,7 @@ function getStatusMeta(rawStatus) {
 
 // Resolusi URL foto
 function resolvePhotoUrl(report) {
-    const rawUrl = report.photo_url || report.image_url || report.photo || report.foto_url || "";
-    if (!rawUrl) {
-        return "https://placehold.co/400x300?text=Tidak+Ada+Foto";
-    }
-    if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://") || rawUrl.startsWith("data:")) {
-        return rawUrl;
-    }
-    return `${API_BASE_URL}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+    return resolveSafePhotoUrl(report, API_BASE_URL, "https://placehold.co/400x300?text=Tidak+Ada+Foto");
 }
 
 // --- AMBIL DATA LAPORAN ---
@@ -542,15 +534,12 @@ async function ambilSemuaLaporan() {
     dataKosongRow.classList.add("d-none");
 
     try {
-        const response = await fetch(`${API_BASE_URL}/api/admin/reports`, {
-            method: "GET",
-            headers: {
-                "Authorization": `Bearer ${localStorage.getItem("campusfix_token")}`
-            }
+        const response = await apiFetch(`${API_BASE_URL}/api/admin/reports`, {
+            method: "GET"
         });
 
         if (response.status === 401) {
-            paksaLogoutSesiHabis();
+            forceLogoutExpired(currentAuthSource);
             return;
         }
 
@@ -591,25 +580,24 @@ function renderTabel(dataArray) {
         const statusMeta = getStatusMeta(report.status);
         const waktu = formatWaktuAdmin(report.created_at);
 
-        const reportDataJson = encodeURIComponent(JSON.stringify(report));
         const btnClass = statusMeta.isFinal ? "btn-ds-detail" : "btn-ds-primary";
         const btnLabel = statusMeta.isFinal ? "Detail" : `Proses <i class="bi bi-arrow-right ms-1"></i>`;
 
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td class="px-4">
-                <div class="fw-semibold" style="color: #14261B; font-size: 13px;">${waktu.singkat}</div>
-                <div style="color: #44574B; font-size: 12px;">${waktu.jam}</div>
+                <div class="fw-semibold" style="color: #14261B; font-size: 13px;">${escapeHtml(waktu.singkat)}</div>
+                <div style="color: #44574B; font-size: 12px;">${escapeHtml(waktu.jam)}</div>
             </td>
-            <td class="fw-semibold" style="color: #14261B;">${report.category || "-"}</td>
-            <td class="text-truncate" style="max-width: 220px; color: #44574B; font-size: 13px;">${report.location || "-"}</td>
+            <td class="fw-semibold" style="color: #14261B;">${escapeHtml(report.category || "-")}</td>
+            <td class="text-truncate" style="max-width: 220px; color: #44574B; font-size: 13px;">${escapeHtml(report.location || "-")}</td>
             <td>
                 <span class="status-badge" style="${statusMeta.badgeStyle}">
-                    <i class="bi ${statusMeta.iconClass}"></i> ${statusMeta.text}
+                    <i class="bi ${statusMeta.iconClass}"></i> ${escapeHtml(statusMeta.text)}
                 </span>
             </td>
             <td class="px-4 text-end">
-                <button class="btn btn-sm ${btnClass} px-3 py-1" onclick="bukaModalProses('${reportDataJson}')">
+                <button type="button" class="btn btn-sm ${btnClass} px-3 py-1" data-report-id="${escapeHtml(String(report.id))}">
                     ${btnLabel}
                 </button>
             </td>
@@ -632,8 +620,7 @@ function filterTabelLaporan(e) {
 }
 
 // --- FUNGSI MODAL ---
-function bukaModalProses(reportDataEncoded) {
-    const report = JSON.parse(decodeURIComponent(reportDataEncoded));
+function bukaModalProses(report) {
     const statusMeta = getStatusMeta(report.status);
     const waktuLapor = formatWaktuAdmin(report.created_at);
     const waktuUpdate = formatWaktuAdmin(report.updated_at);
@@ -755,17 +742,16 @@ async function prosesPembaruanStatus(e) {
             payload.admin_note = adminNote;
         }
 
-        const response = await fetch(`${API_BASE_URL}/api/admin/reports/${reportId}/status`, {
+        const response = await apiFetch(`${API_BASE_URL}/api/admin/reports/${reportId}/status`, {
             method: "PATCH",
             headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${localStorage.getItem("campusfix_token")}`
+                "Content-Type": "application/json"
             },
             body: JSON.stringify(payload)
         });
 
         if (response.status === 401) {
-            paksaLogoutSesiHabis();
+            forceLogoutExpired(currentAuthSource);
             return;
         }
 

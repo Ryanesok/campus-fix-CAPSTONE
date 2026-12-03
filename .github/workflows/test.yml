@@ -1,0 +1,32 @@
+name: Backend Tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: production
+      ALLOW_DEV_AUTH: "false"
+      PRELOAD_MODEL: "false"
+      DATABASE_URL: "sqlite:///:memory:"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run frontend security regression tests
+        run: node --test frontend/tests/security.test.cjs
+      - name: Run pytest
+        run: pytest backend/tests -v

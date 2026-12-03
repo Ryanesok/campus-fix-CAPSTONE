@@ -1,41 +1,8 @@
-const LOGIN_PAGE_URL = "pages/login.html";
-
-function cekSesiKedaluwarsa() {
-    const token = localStorage.getItem("campusfix_token");
-    if (!token) return true;
-
-    let expMs = Number(localStorage.getItem("campusfix_token_exp") || 0);
-    try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-            const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-            if (typeof payload.exp === "number") expMs = payload.exp * 1000;
-        }
-    } catch {}
-
-    return expMs > 0 && Date.now() >= (expMs - 10000);
-}
-
-function paksaLogoutSesiHabis() {
-    localStorage.removeItem("campusfix_token");
-    localStorage.removeItem("campusfix_role");
-    localStorage.removeItem("campusfix_token_exp");
-    window.location.href = `${LOGIN_PAGE_URL}?expired=1`;
-}
-
-// Jalankan pengecekan langsung saat halaman dibuka, setiap 15 detik, dan saat tab kembali aktif
-if (cekSesiKedaluwarsa()) {
-    paksaLogoutSesiHabis();
-}
-setInterval(() => {
-    if (cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
-}, 15000);
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
-});
+const { appUrl, apiFetch } = window.CampusFixCommon;
+const { fetchCurrentSession, forceLogoutExpired, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
 
 // Base URL Backend API (ambil dari js/config.js)
-const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
+const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -49,36 +16,44 @@ function extractApiError(errorData, fallbackMsg) {
     return errorData.detail || errorData.message || fallbackMsg;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
 
-    // --- PENGECEKAN AUTENTIKASI ---
-    const token = localStorage.getItem("campusfix_token");
-    const role = localStorage.getItem("campusfix_role");
-
-    if (!token) {
-        window.location.href = LOGIN_PAGE_URL;
+    // --- PENGECEKAN AUTENTIKASI (sumber kebenaran dari /api/auth/me) ---
+    const me = await fetchCurrentSession(API_BASE_URL);
+    if (!me) {
+        window.location.href = appUrl("pages/login.html");
         return;
     }
 
-    if (role === "admin") {
-        window.location.href = "pages/admin.html";
+    if (me.role === "admin") {
+        window.location.href = appUrl("pages/admin.html");
         return;
+    }
+
+    const authSource = me.auth_source || "local";
+    if (me.session) {
+        scheduleIdleWarning(me.session, authSource);
     }
 
     // Helper untuk menangani sesi habis (401)
     function handleUnauthorized() {
-        paksaLogoutSesiHabis();
+        forceLogoutExpired(authSource);
     }
 
-    // --- LOGIKA LOGOUT ---
+    // --- LOGIKA LOGOUT / KEMBALI KE MY-SUKA ---
     const btnLogout = document.getElementById("btnLogoutUtama");
     if (btnLogout) {
-        btnLogout.addEventListener("click", () => {
-            localStorage.removeItem("campusfix_token");
-            localStorage.removeItem("campusfix_role");
-            localStorage.removeItem("campusfix_token_exp");
-            window.location.href = LOGIN_PAGE_URL;
-        });
+        if (authSource === "mysuka") {
+            const portalLink = document.createElement("a");
+            portalLink.href = "https://mysuka.web.id/dashboard";
+            portalLink.className = "btn btn-nav-outline";
+            portalLink.textContent = "Kembali ke My-SUKA";
+            btnLogout.replaceWith(portalLink);
+        } else {
+            btnLogout.addEventListener("click", () => {
+                logoutAndRedirect(API_BASE_URL);
+            });
+        }
     }
 
     // --- REFERENSI ELEMEN FORM ---
@@ -139,11 +114,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const formData = new FormData();
             formData.append("photo", file);
 
-            const response = await fetch(`${API_BASE_URL}/api/predictions`, {
+            const response = await apiFetch(`${API_BASE_URL}/api/predictions`, {
                 method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${token}`
-                },
                 body: formData
             });
 
@@ -178,7 +150,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 lastAiCategory = upperCategory;
             }
 
-            teksSaranAI.innerHTML = `Saran AI: <strong>${displayLabel || rawCategory}</strong> (Keyakinan: ${persen}%)`;
+            teksSaranAI.textContent = "Saran AI: ";
+            const strongLabel = document.createElement("strong");
+            strongLabel.textContent = displayLabel || rawCategory || "-";
+            teksSaranAI.appendChild(strongLabel);
+            teksSaranAI.appendChild(document.createTextNode(` (Keyakinan: ${persen}%)`));
 
             if (confidence >= 0.7 && displayLabel) {
                 alertSaranAI.className = "alert alert-custom alert-ds-success py-3 px-3 mb-3";
@@ -186,7 +162,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 kategoriFinal.value = hasUpperOption ? upperCategory : displayLabel;
             } else {
                 alertSaranAI.className = "alert alert-custom alert-ds-warning py-3 px-3 mb-3";
-                teksSaranAI.innerHTML += `<br><span style="font-size: 12px; color: var(--ds-text-main);">Sistem kurang yakin. Mohon periksa kembali pilihan kategori di bawah.</span>`;
+                teksSaranAI.appendChild(document.createElement("br"));
+                const hintSpan = document.createElement("span");
+                hintSpan.style.fontSize = "12px";
+                hintSpan.style.color = "var(--ds-text-main)";
+                hintSpan.textContent = "Sistem kurang yakin. Mohon periksa kembali pilihan kategori di bawah.";
+                teksSaranAI.appendChild(hintSpan);
                 kategoriFinal.value = "";
             }
 
@@ -194,7 +175,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
             console.error("Kesalahan Prediksi AI:", error);
             alertSaranAI.className = "alert alert-custom alert-ds-danger py-3 px-3 mb-3";
-            teksSaranAI.innerHTML = `Gagal memproses gambar dengan AI (${error.message}). Silakan pilih kategori secara manual.`;
+            teksSaranAI.textContent = `Gagal memproses gambar dengan AI (${error.message}). Silakan pilih kategori secara manual.`;
             alertSaranAI.classList.remove("d-none");
         } finally {
             loadingAI.classList.add("d-none");
@@ -240,11 +221,8 @@ document.addEventListener("DOMContentLoaded", () => {
         btnKirim.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Mengirim...`;
 
         try {
-            const response = await fetch(`${API_BASE_URL}/api/reports`, {
+            const response = await apiFetch(`${API_BASE_URL}/api/reports`, {
                 method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${token}`
-                },
                 body: formData
             });
 

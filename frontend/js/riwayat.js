@@ -1,51 +1,24 @@
-const API_BASE_URL = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.API_BASE_URL) || "https://campusfix-api.ahmadnajib.eu.cc";
-const LOGIN_PAGE_URL = "login.html";
+const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
+const { escapeHtml, resolveSafePhotoUrl, appUrl, apiFetch } = window.CampusFixCommon;
+const { fetchCurrentSession, forceLogoutExpired, scheduleIdleWarning } = window.CampusFixSession;
 
-function cekSesiKedaluwarsa() {
-    const token = localStorage.getItem("campusfix_token");
-    if (!token) return true;
+let currentAuthSource = "local";
 
-    let expMs = Number(localStorage.getItem("campusfix_token_exp") || 0);
-    try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-            const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-            if (typeof payload.exp === "number") expMs = payload.exp * 1000;
-        }
-    } catch {}
-
-    return expMs > 0 && Date.now() >= (expMs - 10000);
-}
-
-function paksaLogoutSesiHabis() {
-    localStorage.removeItem("campusfix_token");
-    localStorage.removeItem("campusfix_role");
-    localStorage.removeItem("campusfix_token_exp");
-    window.location.href = `${LOGIN_PAGE_URL}?expired=1`;
-}
-
-if (cekSesiKedaluwarsa()) {
-    paksaLogoutSesiHabis();
-}
-setInterval(() => {
-    if (cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
-}, 15000);
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && cekSesiKedaluwarsa()) paksaLogoutSesiHabis();
-});
-
-document.addEventListener("DOMContentLoaded", () => {
-    const token = localStorage.getItem("campusfix_token");
-    const role = localStorage.getItem("campusfix_role");
-
-    if (!token) {
-        window.location.href = LOGIN_PAGE_URL;
+document.addEventListener("DOMContentLoaded", async () => {
+    const me = await fetchCurrentSession(API_BASE_URL);
+    if (!me) {
+        window.location.href = appUrl("pages/login.html");
         return;
     }
 
-    if (role === "admin") {
-        window.location.href = "admin.html";
+    if (me.role === "admin") {
+        window.location.href = appUrl("pages/admin.html");
         return;
+    }
+
+    currentAuthSource = me.auth_source || "local";
+    if (me.session) {
+        scheduleIdleWarning(me.session, currentAuthSource);
     }
 
     ambilRiwayatLaporan();
@@ -135,14 +108,7 @@ function getStatusMeta(rawStatus) {
 }
 
 function resolvePhotoUrl(report) {
-    const rawUrl = report.photo_url || report.image_url || report.photo || "";
-    if (!rawUrl) {
-        return "https://placehold.co/300x200?text=Tidak+Ada+Foto";
-    }
-    if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://") || rawUrl.startsWith("data:")) {
-        return rawUrl;
-    }
-    return `${API_BASE_URL}${rawUrl.startsWith("/") ? "" : "/"}${rawUrl}`;
+    return resolveSafePhotoUrl(report, API_BASE_URL, "https://placehold.co/300x200?text=Tidak+Ada+Foto");
 }
 
 async function ambilRiwayatLaporan() {
@@ -158,15 +124,12 @@ async function ambilRiwayatLaporan() {
     const statDitolak = document.getElementById("statDitolak");
 
     try {
-        const response = await fetch(`${API_BASE_URL}/api/reports/me`, {
-            method: "GET",
-            headers: {
-                Authorization: `Bearer ${token}`
-            }
+        const response = await apiFetch(`${API_BASE_URL}/api/reports/me`, {
+            method: "GET"
         });
 
         if (response.status === 401) {
-            paksaLogoutSesiHabis();
+            forceLogoutExpired(currentAuthSource);
             return;
         }
 
@@ -208,6 +171,12 @@ async function ambilRiwayatLaporan() {
         });
 
         listLaporan.innerHTML = cardsHtml.join("");
+        listLaporan.querySelectorAll(".img-laporan").forEach((img) => {
+            img.addEventListener("click", () => bukaPreviewFoto(img.src));
+            img.addEventListener("error", () => {
+                img.src = "https://placehold.co/300x200?text=Gagal+Memuat+Foto";
+            }, { once: true });
+        });
 
         if (statTotal) statTotal.textContent = countTotal;
         if (statProses) statProses.textContent = countProses;
@@ -216,11 +185,15 @@ async function ambilRiwayatLaporan() {
 
     } catch (error) {
         console.error("Error Fetching Reports:", error);
-        loadingData.innerHTML = `
-            <div class="alert py-4 text-center" style="background-color: #FDECEA; color: #B3261E; border-radius: 16px; border: 1px solid #F5C2BE; font-size: 14px;">
-                <i class="bi bi-exclamation-triangle fs-3 d-block mb-2"></i>
-                ${error.message}
-            </div>`;
+        loadingData.textContent = "";
+        const errBox = document.createElement("div");
+        errBox.className = "alert py-4 text-center";
+        errBox.style.cssText = "background-color: #FDECEA; color: #B3261E; border-radius: 16px; border: 1px solid #F5C2BE; font-size: 14px;";
+        const icon = document.createElement("i");
+        icon.className = "bi bi-exclamation-triangle fs-3 d-block mb-2";
+        errBox.appendChild(icon);
+        errBox.appendChild(document.createTextNode(error.message || "Terjadi kesalahan saat memuat laporan."));
+        loadingData.appendChild(errBox);
     }
 }
 
@@ -252,30 +225,30 @@ function buatCardLaporan(report, meta) {
         <div class="card card-custom mb-4 overflow-hidden">
             <div class="row g-0">
                 <div class="col-md-3 img-laporan-wrapper">
-                    <img src="${fotoUrl}" onclick="bukaPreviewFoto(this.src)" title="Klik untuk memperbesar foto" onerror="this.onerror=null;this.src='https://placehold.co/300x200?text=Gagal+Memuat+Foto';" class="img-laporan" alt="Foto Fasilitas">
+                    <img src="${escapeHtml(fotoUrl)}" title="Klik untuk memperbesar foto" class="img-laporan" alt="Foto Fasilitas">
                 </div>
                 <div class="col-md-9 d-flex flex-column justify-content-center">
                     <div class="card-body p-4">
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <h3 class="card-title fw-bold mb-0" style="font-size: 18px; color: #14261B;">${kategori}</h3>
+                            <h3 class="card-title fw-bold mb-0" style="font-size: 18px; color: #14261B;">${escapeHtml(kategori)}</h3>
                             <span class="status-badge" style="${meta.badgeStyle}">
-                                <i class="bi ${meta.iconClass}"></i> ${meta.label}
+                                <i class="bi ${meta.iconClass}"></i> ${escapeHtml(meta.label)}
                             </span>
                         </div>
                         <p class="fw-semibold mb-2" style="font-size: 13px; color: #155E38;">
-                            <i class="bi bi-geo-alt-fill me-1"></i> ${report.location || "-"}
+                            <i class="bi bi-geo-alt-fill me-1"></i> ${escapeHtml(report.location || "-")}
                         </p>
                         <p class="card-text mb-3" style="font-size: 14px; color: #44574B;">
-                            ${report.description || "-"}
+                            ${escapeHtml(report.description || "-")}
                         </p>
                         <div class="d-flex flex-column gap-1 mt-auto pt-3" style="border-top: 1px solid #D5E2DA;">
                             <span style="font-size: 12px; color: #44574B;">
-                                <i class="bi bi-clock-history me-1"></i> Dilaporkan: ${waktuDilaporkan}
+                                <i class="bi bi-clock-history me-1"></i> Dilaporkan: ${escapeHtml(waktuDilaporkan)}
                             </span>
                             ${infoWaktuStatusHtml}
                             ${report.admin_note ? `
                             <span class="mt-1" style="font-size: 12px; color: #B3261E; font-weight: 600;" title="Alasan Penolakan/Catatan Admin">
-                                <i class="bi bi-exclamation-circle-fill me-1"></i> Alasan Penolakan: ${report.admin_note}
+                                <i class="bi bi-exclamation-circle-fill me-1"></i> Alasan Penolakan: ${escapeHtml(report.admin_note)}
                             </span>` : ""}
                         </div>
                     </div>
