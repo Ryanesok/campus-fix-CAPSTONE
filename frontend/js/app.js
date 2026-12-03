@@ -36,7 +36,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // Base URL Backend API Python
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = "https://campusfix-api.ahmadnajib.eu.cc";
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
