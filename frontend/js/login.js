@@ -27,8 +27,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         loginAlert.className = "alert alert-ds alert-warning py-2 text-center";
         loginAlert.textContent = "Sesi login Anda telah berakhir karena tidak aktif terlalu lama. Silakan masuk kembali.";
         loginAlert.classList.remove("d-none");
+    } else if (params.get("kembali") === "1") {
+        params.delete("kembali");
+        const query = params.toString();
+        const cleanUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
     } else {
-        const me = await fetchCurrentSession(API_BASE_URL);
+        const me = await fetchCurrentSession(API_BASE_URL, { redirectOn401: false });
         if (me) {
             const target = me.role === "admin" ? "pages/admin.html" : "pages/dashboard.html";
             window.location.href = appUrl(target);

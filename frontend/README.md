@@ -21,6 +21,7 @@ kontrak endpoint, autentikasi, upload foto, dan integrasi AI.
 ## Konfigurasi & Base Path
 
 - `frontend/js/config.js` wajib mendefinisikan `window.CAMPUSFIX_CONFIG.API_BASE_URL` (tidak ada fallback URL hard-coded di script lain; halaman akan menampilkan banner error jika config hilang).
+- `window.CAMPUSFIX_CONFIG.kembaliTarget` mengatur tujuan tombol **Kembali**: `"auto"` (default) mengarahkan sesi My-SUKA ke dashboard My-SUKA dan sesi lain ke login lokal; `"mysuka"` selalu menuju dashboard My-SUKA; `"login"` selalu menuju form login lokal dan hanya untuk pengujian. Gunakan `"auto"` atau `"mysuka"` di production.
 - Opsional: `window.CAMPUSFIX_CONFIG.BASE_PATH` (default otomatis mendeteksi `/campusfix` jika diakses di bawah prefix `/campusfix/`, atau `""` untuk root).
 - Helper bersama berada di `frontend/js/common.js` (`escapeHtml`, `getApiBaseUrl`, `resolveSafePhotoUrl`, `appUrl`) dan manajemen sesi berada di `frontend/js/session.js`.
 

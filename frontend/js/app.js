@@ -1,5 +1,5 @@
-const { appUrl, apiFetch } = window.CampusFixCommon;
-const { fetchCurrentSession, forceLogoutExpired, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
+const { appUrl } = window.CampusFixCommon;
+const { apiFetch, fetchCurrentSession, forceLogoutExpired, isRedirecting, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
 
 // Base URL Backend API (ambil dari js/config.js)
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
@@ -21,7 +21,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // --- PENGECEKAN AUTENTIKASI (sumber kebenaran dari /api/auth/me) ---
     const me = await fetchCurrentSession(API_BASE_URL);
     if (!me) {
-        window.location.href = appUrl("pages/login.html");
+        if (!isRedirecting()) window.location.href = appUrl("pages/login.html");
         return;
     }
 

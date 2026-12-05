@@ -1,13 +1,13 @@
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { escapeHtml, resolveSafePhotoUrl, appUrl, apiFetch } = window.CampusFixCommon;
-const { fetchCurrentSession, forceLogoutExpired, scheduleIdleWarning } = window.CampusFixSession;
+const { escapeHtml, resolveSafePhotoUrl, appUrl } = window.CampusFixCommon;
+const { apiFetch, fetchCurrentSession, forceLogoutExpired, isRedirecting, scheduleIdleWarning } = window.CampusFixSession;
 
 let currentAuthSource = "local";
 
 document.addEventListener("DOMContentLoaded", async () => {
     const me = await fetchCurrentSession(API_BASE_URL);
     if (!me) {
-        window.location.href = appUrl("pages/login.html");
+        if (!isRedirecting()) window.location.href = appUrl("pages/login.html");
         return;
     }
 

@@ -1,7 +1,7 @@
 // frontend/js/dashboard.js
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
 const { appUrl } = window.CampusFixCommon;
-const { fetchCurrentSession, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
+const { fetchCurrentSession, isRedirecting, scheduleIdleWarning } = window.CampusFixSession;
 
 const MYSUKA_PORTAL_DASHBOARD = "https://mysuka.web.id/dashboard";
 
@@ -15,7 +15,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const me = await fetchCurrentSession(API_BASE_URL);
     if (!me) {
-        window.location.href = appUrl("pages/login.html");
+        if (!isRedirecting()) window.location.href = appUrl("pages/login.html");
         return;
     }
 
@@ -48,27 +48,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (adminCol) adminCol.classList.remove("d-none");
     }
 
-    if (authSource === "mysuka") {
-        const portalBtn = document.createElement("a");
-        portalBtn.href = MYSUKA_PORTAL_DASHBOARD;
-        portalBtn.className = "btn btn-ds-primary";
-        portalBtn.textContent = "Kembali ke My-SUKA";
-        if (actionContainer) actionContainer.appendChild(portalBtn);
+    const configuredKembaliTarget = window.CAMPUSFIX_CONFIG.kembaliTarget;
+    const kembaliMode = ["auto", "mysuka", "login"].includes(configuredKembaliTarget)
+        ? configuredKembaliTarget
+        : "auto";
+    const kembaliTarget = kembaliMode === "mysuka" || (kembaliMode === "auto" && authSource === "mysuka")
+        ? MYSUKA_PORTAL_DASHBOARD
+        : appUrl("pages/login.html?kembali=1");
+    const cardButton = document.createElement("a");
+    cardButton.href = kembaliTarget;
+    cardButton.className = "btn btn-ds-primary";
+    cardButton.textContent = "Kembali";
+    if (actionContainer) actionContainer.appendChild(cardButton);
 
-        if (navActions) {
-            const navPortal = document.createElement("a");
-            navPortal.href = MYSUKA_PORTAL_DASHBOARD;
-            navPortal.className = "btn btn-outline-light btn-sm";
-            navPortal.textContent = "Kembali ke My-SUKA";
-            navActions.appendChild(navPortal);
-        }
-    } else {
-        const logoutBtn = document.createElement("button");
-        logoutBtn.type = "button";
-        logoutBtn.className = "btn btn-outline-danger";
-        logoutBtn.textContent = "Logout / Keluar";
-        logoutBtn.addEventListener("click", () => logoutAndRedirect(API_BASE_URL));
-        if (actionContainer) actionContainer.appendChild(logoutBtn);
+    if (navActions) {
+        const navButton = document.createElement("a");
+        navButton.href = kembaliTarget;
+        navButton.className = "btn btn-outline-light btn-sm";
+        navButton.textContent = "Kembali";
+        navActions.appendChild(navButton);
     }
 
     if (me.session) {

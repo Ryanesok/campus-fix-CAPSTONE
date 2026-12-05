@@ -1,6 +1,6 @@
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { escapeHtml, resolveSafePhotoUrl, appUrl, apiFetch } = window.CampusFixCommon;
-const { fetchCurrentSession, forceLogoutExpired, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
+const { escapeHtml, resolveSafePhotoUrl, appUrl } = window.CampusFixCommon;
+const { apiFetch, fetchCurrentSession, forceLogoutExpired, isRedirecting, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
 
 let currentAuthSource = "local";
 
@@ -31,6 +31,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const me = await fetchCurrentSession(API_BASE_URL);
     if (!me || me.role !== "admin") {
+        if (isRedirecting()) return;
         alert("Akses ditolak! Anda bukan admin.");
         window.location.href = appUrl("pages/login.html");
         return;
@@ -720,6 +721,14 @@ function bukaModalProses(report) {
     modalInstance.show();
 }
 
+function showProsesError(message) {
+    const alertProses = document.getElementById("alertProses");
+    alertProses.className = "alert py-2 mb-3";
+    alertProses.setAttribute("style", "background-color: #FDECEA; color: #B3261E; border: 1px solid #F5C2BE; border-radius: 10px; font-size: 13px;");
+    alertProses.textContent = message;
+    alertProses.classList.remove("d-none");
+}
+
 async function prosesPembaruanStatus(e) {
     e.preventDefault();
     
@@ -728,6 +737,13 @@ async function prosesPembaruanStatus(e) {
     const adminNote = document.getElementById("inputAlasanTolak").value.trim();
     const btnSimpan = document.getElementById("btnSimpanStatus");
     const alertProses = document.getElementById("alertProses");
+
+    if (newStatus === "rejected" && (!adminNote || adminNote.length > 1000)) {
+        showProsesError(adminNote
+            ? "Alasan penolakan maksimal 1000 karakter."
+            : "Alasan penolakan wajib diisi.");
+        return;
+    }
 
     btnSimpan.disabled = true;
     btnSimpan.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span> Menyimpan...`;
@@ -750,11 +766,6 @@ async function prosesPembaruanStatus(e) {
             body: JSON.stringify(payload)
         });
 
-        if (response.status === 401) {
-            forceLogoutExpired(currentAuthSource);
-            return;
-        }
-
         if (response.ok) {
             if (document.activeElement) {
                 document.activeElement.blur();
@@ -776,10 +787,7 @@ async function prosesPembaruanStatus(e) {
 
     } catch (error) {
         console.error("Update Status Error:", error);
-        alertProses.className = "alert py-2 mb-3";
-        alertProses.setAttribute("style", "background-color: #FDECEA; color: #B3261E; border: 1px solid #F5C2BE; border-radius: 10px; font-size: 13px;");
-        alertProses.textContent = error.message;
-        alertProses.classList.remove("d-none");
+        showProsesError(error.message);
     } finally {
         btnSimpan.disabled = false;
         btnSimpan.textContent = "Simpan Perubahan";
