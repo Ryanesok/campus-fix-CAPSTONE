@@ -30,7 +30,7 @@ class ReportResponse(BaseModel):
 
 class ReportStatusUpdate(BaseModel):
     status: ReportStatus
-    admin_note: str | None = None
+    admin_note: str | None = Field(default=None, max_length=1000)
 
 
 _HTML_TAG_RE = re.compile(r"<[a-zA-Z!/][^>]*>")

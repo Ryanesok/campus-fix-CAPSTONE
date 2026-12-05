@@ -131,7 +131,10 @@ async def create_report(
     if current_user.session_id is not None and hasattr(db, "get"):
         session_row = db.get(UserSession, current_user.session_id)
         if session_row is not None:
-            report_meaningful_activity(session_row, "create_report", settings)
+            # httpx sinkron (timeout 3 dtk): jalankan di threadpool agar event loop tidak terblokir.
+            await run_in_threadpool(
+                report_meaningful_activity, session_row, "create_report", settings
+            )
     return _serialize_report(report)
 
 
@@ -179,9 +182,17 @@ def update_report_status(
             status_code=409,
             detail=f"Status {report.status.value} tidak dapat diubah menjadi {update.status.value}.",
         )
+    note = (update.admin_note or "").strip() or None
+    if note is not None:
+        try:
+            note = validate_report_text(note, "Catatan admin", 1000)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if update.status is ReportStatus.REJECTED and note is None:
+        raise HTTPException(status_code=422, detail="Alasan penolakan wajib diisi.")
     report.status = update.status
-    if update.admin_note is not None:
-        report.admin_note = update.admin_note
+    if note is not None:
+        report.admin_note = note
     report.status_changed_by = _admin.id
     report.status_changed_at = datetime.now(timezone.utc)
     db.commit()

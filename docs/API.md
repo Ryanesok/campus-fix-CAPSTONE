@@ -81,3 +81,8 @@ accepted -> completed
 ```
 
 Transisi lain menghasilkan `409 Conflict`.
+
+Untuk transisi ke `rejected`, `admin_note` wajib berisi alasan non-kosong dengan
+maksimal 1000 karakter. Catatan yang mengandung tag HTML ditolak dengan status
+`422 Unprocessable Entity`. Jika `admin_note` kosong pada transisi selain penolakan,
+catatan yang sudah tersimpan tetap dipertahankan.
