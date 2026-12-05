@@ -41,6 +41,36 @@ def validate_startup_security() -> None:
                 f"SSO_ENABLED=true tetapi konfigurasi berikut belum diisi: {', '.join(missing)}"
             )
 
+        url_settings = {
+            "MYSUKA_ISSUER": current.mysuka_issuer,
+            "MYSUKA_CALLBACK_URL": current.mysuka_callback_url,
+            "MYSUKA_JWKS_URL": current.mysuka_jwks_url,
+            "MYSUKA_LAUNCH_URL": current.mysuka_launch_url,
+            "MYSUKA_EXCHANGE_URL": current.mysuka_exchange_url,
+            "MYSUKA_STATUS_URL": current.mysuka_status_url,
+            "MYSUKA_ACTIVITY_URL": current.mysuka_activity_url,
+        }
+        insecure = [
+            name
+            for name, val in url_settings.items()
+            if str(val).strip() and not str(val).strip().lower().startswith("https://")
+        ]
+        if insecure and current.app_env.strip().lower() == "production":
+            raise RuntimeError(
+                f"URL berikut harus memakai https:// di production: {', '.join(insecure)}"
+            )
+
+        if not current.mysuka_status_url.strip():
+            logger.warning(
+                "SSO aktif tanpa MYSUKA_STATUS_URL: validasi status sesi pusat nonaktif. "
+                "Logout global hanya bergantung pada back-channel logout (gap D5)."
+            )
+        if not current.mysuka_activity_url.strip():
+            logger.warning(
+                "SSO aktif tanpa MYSUKA_ACTIVITY_URL: aktivitas pengguna tidak dilaporkan "
+                "ke My-SUKA, idle timer pusat tidak tersinkron (gap D5)."
+            )
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):

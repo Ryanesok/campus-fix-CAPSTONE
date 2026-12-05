@@ -155,11 +155,23 @@ def _decode_rs256_jwt(token: str, settings: Settings) -> dict:
     return claims
 
 
-def _record_jti(db: Session, jti: str, token_type: str, exp_ts: int | float) -> bool:
+def _record_jti(
+    db: Session,
+    jti: str,
+    token_type: str,
+    exp_ts: int | float,
+    *,
+    clock_skew_seconds: int = 0,
+    commit: bool = True,
+) -> bool:
     """Record a token jti for replay protection. Returns False if already seen."""
-    exp_dt = datetime.fromtimestamp(float(exp_ts), tz=timezone.utc)
+    if db.scalar(select(SsoReplayJti.jti).where(SsoReplayJti.jti == jti)) is not None:
+        return False
+    exp_dt = datetime.fromtimestamp(float(exp_ts) + clock_skew_seconds, tz=timezone.utc)
     entry = SsoReplayJti(jti=jti, token_type=token_type, expires_at=exp_dt)
     db.add(entry)
+    if not commit:
+        return True
     try:
         db.commit()
         return True
@@ -185,13 +197,21 @@ def verify_handoff_jwt(token: str, settings: Settings, db: Session) -> dict:
     if not isinstance(profile, dict) or profile.get("status") != "active":
         raise SsoError("Akun My-SUKA tidak aktif atau tidak diizinkan.", 403)
 
-    if not _record_jti(db, str(claims["jti"]), "mysuka_sso", claims["exp"]):
+    if not _record_jti(
+        db,
+        str(claims["jti"]),
+        "mysuka_sso",
+        claims["exp"],
+        clock_skew_seconds=settings.sso_clock_skew_seconds,
+    ):
         raise SsoError("Token SSO sudah pernah digunakan.", 401)
 
     return claims
 
 
-def verify_logout_jwt(token: str, settings: Settings, db: Session) -> tuple[UUID, str | None, bool]:
+def verify_logout_jwt(
+    token: str, settings: Settings, db: Session
+) -> tuple[UUID, str | None, bool, str]:
     claims = _decode_rs256_jwt(token, settings)
 
     if claims.get("typ") != "mysuka_backchannel_logout":
@@ -204,8 +224,16 @@ def verify_logout_jwt(token: str, settings: Settings, db: Session) -> tuple[UUID
 
     sid = claims.get("sid")
     sid_str = str(sid) if sid else None
-    is_new = _record_jti(db, str(claims["jti"]), "mysuka_backchannel_logout", claims["exp"])
-    return sub, sid_str, not is_new
+    jti = str(claims["jti"])
+    is_new = _record_jti(
+        db,
+        jti,
+        "mysuka_backchannel_logout",
+        claims["exp"],
+        clock_skew_seconds=settings.sso_clock_skew_seconds,
+        commit=False,
+    )
+    return sub, sid_str, not is_new, jti
 
 
 def exchange_authorization_code(code: str, code_verifier: str, settings: Settings) -> str:
@@ -287,17 +315,28 @@ def provision_or_get_sso_profile(
             )
         )
         if local_matches:
-            review = AccountLinkReview(
-                mysuka_sub=sub,
-                candidate_email=email,
-                candidate_nim_nip=nim_nip,
-                reason="existing_local_email_match"
-                if len(local_matches) == 1
-                else "multiple_local_email_matches",
-                status="pending",
+            existing_review = db.scalar(
+                select(AccountLinkReview).where(
+                    AccountLinkReview.mysuka_sub == sub,
+                    AccountLinkReview.status == "pending",
+                )
             )
-            db.add(review)
-            db.commit()
+            if existing_review is None:
+                review = AccountLinkReview(
+                    mysuka_sub=sub,
+                    candidate_email=email,
+                    candidate_nim_nip=nim_nip,
+                    reason="existing_local_email_match"
+                    if len(local_matches) == 1
+                    else "multiple_local_email_matches",
+                    status="pending",
+                )
+                db.add(review)
+                try:
+                    db.commit()
+                except IntegrityError:
+                    # Login bersamaan sudah membuat review pending untuk sub ini.
+                    db.rollback()
             raise SsoError(
                 "Akun lokal dengan email yang sama memerlukan rekonsiliasi admin.", 409
             )
@@ -364,8 +403,12 @@ def provision_or_get_sso_profile(
         raise SsoError("Gagal menyimpan profil pengguna.", 500) from exc
 
 
-def check_central_session_status(session_row: UserSession, settings: Settings) -> bool:
-    """Validate central My-SUKA session status when MYSUKA_STATUS_URL is configured (D5)."""
+def check_central_session_status(session_row: UserSession, settings: Settings) -> bool | None:
+    """Validate central My-SUKA session status when MYSUKA_STATUS_URL is configured (D5).
+
+    Returns True (active), False (inactive/denied) or None (My-SUKA unreachable; the
+    caller applies a bounded grace period and then fails closed).
+    """
     if session_row.auth_source != "mysuka" or not settings.mysuka_status_url:
         return True
     try:
@@ -385,7 +428,7 @@ def check_central_session_status(session_row: UserSession, settings: Settings) -
         return bool(data.get("active", False))
     except Exception:
         logger.warning("Gagal memvalidasi status sesi pusat My-SUKA")
-        return True
+        return None
 
 
 def report_meaningful_activity(

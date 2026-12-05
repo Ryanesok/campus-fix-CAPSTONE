@@ -127,7 +127,7 @@ def revoke_session(db: Session, session_row: UserSession) -> None:
 
 
 def revoke_sso_sessions_by_subject(
-    db: Session, mysuka_sub: UUID, mysuka_sid: str | None = None
+    db: Session, mysuka_sub: UUID, mysuka_sid: str | None = None, *, commit: bool = True
 ) -> int:
     now = datetime.now(timezone.utc)
     stmt = (
@@ -140,9 +140,14 @@ def revoke_sso_sessions_by_subject(
         .values(revoked_at=now)
     )
     if mysuka_sid:
-        stmt = stmt.where(UserSession.mysuka_sid == mysuka_sid)
+        # Sesi tanpa sid (handoff JWT tidak wajib memuat sid) tetap dicabut agar
+        # logout global tidak gagal diam-diam.
+        stmt = stmt.where(
+            (UserSession.mysuka_sid == mysuka_sid) | (UserSession.mysuka_sid.is_(None))
+        )
     result = db.execute(stmt)
-    db.commit()
+    if commit:
+        db.commit()
     return int(result.rowcount or 0)
 
 

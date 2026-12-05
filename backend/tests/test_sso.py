@@ -1,11 +1,12 @@
 # backend/tests/test_sso.py
 import base64
 import json
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
@@ -13,6 +14,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from sqlalchemy import Column, Table, create_engine, select, text
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -246,6 +248,82 @@ def test_jit_provisioning_maps_sub_and_preserves_local_role(db_session):
         assert profile2.id == auth_uid
         assert profile2.role == UserRole.ADMIN
         assert profile2.full_name == "Staf Updated"
+        assert len(list(db_session.scalars(select(Profile).where(Profile.mysuka_user_id == sub)))) == 1
+
+
+def test_jit_concurrent_first_login_integrity_error_cleans_up_orphan(db_session):
+    settings = _sso_settings()
+    sub = uuid4()
+    candidate_auth_id = uuid4()
+    winner_auth_id = uuid4()
+    auth_users = set()
+    deleted_users = []
+
+    def create_user(_payload):
+        auth_users.add(candidate_auth_id)
+        return SimpleNamespace(user=SimpleNamespace(id=str(candidate_auth_id)))
+
+    def delete_user(user_id):
+        user_uuid = UUID(str(user_id))
+        deleted_users.append(user_uuid)
+        auth_users.discard(user_uuid)
+
+    fake_admin_sb = SimpleNamespace(
+        auth=SimpleNamespace(
+            admin=SimpleNamespace(create_user=create_user, delete_user=delete_user)
+        )
+    )
+    original_commit = db_session.commit
+    injected_conflict = False
+
+    def commit_with_competing_login():
+        nonlocal injected_conflict
+        if not injected_conflict:
+            candidate = next(
+                item
+                for item in db_session.new
+                if isinstance(item, Profile) and item.mysuka_user_id == sub
+            )
+            db_session.expunge(candidate)
+            winner = Profile(
+                id=winner_auth_id,
+                full_name="Concurrent Login",
+                role=UserRole.REPORTER,
+                is_active=True,
+                mysuka_user_id=sub,
+                auth_source="mysuka",
+                status="active",
+            )
+            db_session.add(winner)
+            original_commit()
+            auth_users.add(winner_auth_id)
+            injected_conflict = True
+            raise IntegrityError("concurrent profile insert", {}, Exception("unique conflict"))
+        original_commit()
+
+    with patch.object(sso_service, "get_supabase_admin_client", return_value=fake_admin_sb), patch.object(
+        db_session, "commit", side_effect=commit_with_competing_login
+    ):
+        profile = provision_or_get_sso_profile(
+            db_session,
+            sub,
+            {"name": "First Login", "status": "active"},
+            settings,
+        )
+        repeated = provision_or_get_sso_profile(
+            db_session,
+            sub,
+            {"name": "First Login", "status": "active"},
+            settings,
+        )
+
+    profiles = list(db_session.scalars(select(Profile).where(Profile.mysuka_user_id == sub)))
+    assert injected_conflict
+    assert profile.id == winner_auth_id
+    assert repeated.id == winner_auth_id
+    assert len(profiles) == 1
+    assert auth_users == {winner_auth_id}
+    assert deleted_users == [candidate_auth_id]
 
 
 def test_jit_provisioning_queues_review_on_existing_local_email_match(db_session):
@@ -273,7 +351,8 @@ def test_jit_provisioning_queues_review_on_existing_local_email_match(db_session
     assert reviews[0].status == "pending"
 
 
-def test_full_sso_callback_session_csrf_and_backchannel_logout(db_session):
+def test_full_sso_callback_session_csrf_and_backchannel_logout(db_session, caplog):
+    caplog.set_level(logging.DEBUG, logger="app")
     settings = _sso_settings()
     sub = uuid4()
     auth_uid = uuid4()
@@ -313,13 +392,16 @@ def test_full_sso_callback_session_csrf_and_backchannel_logout(db_session):
         assert tx is not None
 
         # 2. Callback with valid state & browser cookie
+        authorization_code = "test-authorization-code"
         cb_resp = client.get(
-            f"/campusfix/sso-callback?code=one-time-code&state={tx.state}",
+            f"/campusfix/sso-callback?code={authorization_code}&state={tx.state}",
             follow_redirects=False,
         )
         assert cb_resp.status_code == 302
         assert cb_resp.headers["location"] == "/campusfix/dashboard"
         assert settings.session_cookie_name in client.cookies
+        raw_session_cookie = client.cookies.get(settings.session_cookie_name)
+        assert raw_session_cookie
         csrf_cookie = client.cookies.get(settings.csrf_cookie_name)
         assert csrf_cookie
 
@@ -367,6 +449,22 @@ def test_full_sso_callback_session_csrf_and_backchannel_logout(db_session):
 
         # 7. Revoked session gets 401 on protected API
         assert client.get("/api/reports/me").status_code == 401
+
+        sensitive_values = (
+            authorization_code,
+            tx.code_verifier,
+            handoff_jwt,
+            logout_jwt,
+            settings.mysuka_client_secret,
+            raw_session_cookie,
+        )
+        captured_logs = "\n".join(
+            record.getMessage()
+            for record in caplog.records
+            if record.name.startswith("app.")
+        )
+        for sensitive_value in sensitive_values:
+            assert sensitive_value not in captured_logs
 
 
 def test_central_status_inactive_revokes_session(db_session):

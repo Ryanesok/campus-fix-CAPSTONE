@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -18,7 +19,8 @@ from app.core.session import (
     set_session_cookies,
 )
 from app.db.session import get_db
-from app.models.sso import SsoTransaction
+from app.models.sso import SsoReplayJti, SsoTransaction
+from app.services.cleanup import maybe_purge
 from app.services.sso import (
     SsoError,
     exchange_authorization_code,
@@ -76,6 +78,8 @@ def sso_login(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="SSO My-SUKA belum diaktifkan.",
         )
+
+    maybe_purge(db)
 
     state = secrets.token_urlsafe(32)
     verifier, challenge = generate_pkce_pair()
@@ -213,12 +217,23 @@ def sso_backchannel_logout(
         raise HTTPException(status_code=400, detail="logout_token diperlukan.")
 
     try:
-        sub, sid, already_processed = verify_logout_jwt(logout_token, settings, db)
+        sub, sid, already_processed, jti = verify_logout_jwt(logout_token, settings, db)
     except SsoError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    revoked_count = 0
-    if not already_processed:
-        revoked_count = revoke_sso_sessions_by_subject(db, sub, sid)
+    if already_processed:
+        return {"status": "ok", "revoked": 0, "idempotent": True}
 
-    return {"status": "ok", "revoked": revoked_count, "idempotent": already_processed}
+    try:
+        revoked_count = revoke_sso_sessions_by_subject(db, sub, sid, commit=False)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.scalar(select(SsoReplayJti.jti).where(SsoReplayJti.jti == jti)) is not None:
+            return {"status": "ok", "revoked": 0, "idempotent": True}
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+    return {"status": "ok", "revoked": revoked_count, "idempotent": False}

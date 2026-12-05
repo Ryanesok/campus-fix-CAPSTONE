@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     session_idle_warning_minutes: int = 2
     session_absolute_hours: int = 8
     session_central_check_seconds: int = 180
+    # Toleransi bila My-SUKA tidak terjangkau saat validasi status; lewat batas ini sesi dicabut (fail closed).
+    session_central_grace_seconds: int = 900
+    session_central_retry_seconds: int = 60
     sso_clock_skew_seconds: int = 30
 
     @property
