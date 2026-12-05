@@ -32,7 +32,7 @@ class Profile(Base):
         UUID(as_uuid=True), unique=True, nullable=True
     )
     auth_source: Mapped[str] = mapped_column(String(30), default="local", nullable=False)
-    email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(320), nullable=True, index=True)
     nim_nip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="active", nullable=False)

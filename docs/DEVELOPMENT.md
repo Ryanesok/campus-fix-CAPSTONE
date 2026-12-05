@@ -8,6 +8,27 @@
 6. Jalankan `pytest` sebelum membuat pull request.
 7. Perubahan skema database selalu lewat Alembic.
 
+## Running the migration test
+
+The PostgreSQL migration test is opt-in and requires a fresh, disposable local
+database. Start the local PostgreSQL service, then create a database whose name
+contains `test`, for example:
+
+```powershell
+createdb -h 127.0.0.1 -U postgres campusfix_test
+$env:MIGRATION_TEST_DATABASE_URL = "postgresql+psycopg://postgres@127.0.0.1:5432/campusfix_test"
+.venv\Scripts\python.exe -m pytest backend\tests\test_migrations_postgres.py -q
+```
+
+The test refuses non-local hosts and database names without `test`. It supplies
+minimal `auth` and `storage` stubs and the `authenticated` role so the unchanged
+migrations 001–007 can run on plain PostgreSQL; it checks the 005-to-head
+upgrade, downgrade to 005, and re-upgrade while verifying the email backfill,
+review deduplication, indexes, retry timestamp, and report photo paths. The
+test compares RLS policy definitions across revisions, but the stubs do not
+verify Supabase authorization or Storage behavior. Without
+`MIGRATION_TEST_DATABASE_URL`, pytest skips this test.
+
 ## Supabase setelah setup awal
 
 Migration kedua mengaktifkan RLS, policy Storage, dan trigger profile otomatis.
