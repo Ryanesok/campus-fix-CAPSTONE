@@ -4,6 +4,7 @@
 > Based on: read-only audit of backend core/auth, routes (auth, reports), models, migrations 001-003, config, main, .env.example, and frontend JS (config, login, app, admin, riwayat).
 > Target contract: My-SUKA SSO Contract v1.1.0 + CampusFix-My-SUKA-SSO-Integration.md
 > Legend: [ ] todo, [x] done. Items tagged (VERIFY) were not confirmed by reading code yet.
+> Team docs and ownership rules: [docs/team/README.md](team/README.md)
 
 ## 0. Decisions and blockers before coding
 
@@ -67,7 +68,7 @@
 ### 2.1 Backend
 
 - [x] Record who changed a report status and when: add `status_changed_by` (FK profiles.id) and `status_changed_at` (Alembic `004_tech_debt_hardening`).
-- [x] `update_report_status` overwrites `admin_note` with None on every transition; only set it when provided.
+- [x] Admin rejection requires a non-empty `admin_note` (max 1000 characters; HTML tags rejected); a blank note on another transition keeps the existing note.
 - [x] Review cascade deletes (`reports -> profiles -> auth.users`): changed `reports.reporter_id` FK to `ON DELETE RESTRICT` in `004_tech_debt_hardening` and `Report` model.
 - [x] Add `is_active` column on `profiles` so CampusFix can deny access locally even when My-SUKA says active.
 - [x] Align role naming: frontend default role string `"pelapor"` -> `"reporter"` in `login.js`.
@@ -107,6 +108,8 @@
 
 ### 3.2 Database (additive Alembic migration 004+, with downgrade)
 
+PostgreSQL migration test is opt-in (`MIGRATION_TEST_DATABASE_URL`).
+
 - [x] Add `profiles.mysuka_user_id UUID NULL` with a partial unique index where not null (`005_sso_foundation`).
 - [x] Add `profiles.auth_source` (default `local`) and store `auth_source` on server-side `sessions`.
 - [x] Add profile snapshot columns as needed and minimal: `email`, `nim_nip`, `photo_url`, `status`.
@@ -114,8 +117,10 @@
 - [x] Create `sessions` table (session id hash, profile_id, mysuka_sub, mysuka_sid, auth_source, created_at, last_activity_at, expires_at, absolute_expires_at, revoked_at).
 - [x] Create replay table (`sso_replay_jtis`) for handoff `jti` and back-channel logout `jti`.
 - [x] Create `account_link_reviews` for ambiguous/multi-match reconciliation.
-- [ ] Write rollback notes and test upgrade/downgrade on a copy of the database.
-- [ ] Confirm existing reports, photos, and RLS/storage policies are untouched after migration.
+- [x] Migration `006_link_reconciliation` adds the partial unique index for pending reviews and the `profiles.email` index.
+- [x] Write rollback notes (`docs/DEPLOYMENT_HANDOFF.md` section G) and test upgrade/downgrade/re-upgrade on a disposable local PostgreSQL database (`backend/tests/test_migrations_postgres.py`, opt-in, passed).
+- [ ] Rehearse the migrations on a copy of the real Supabase database before production. Owner: deployment team, see `docs/DEPLOYMENT_HANDOFF.md`.
+- [x] Confirm existing reports, photos, and RLS/storage policies are untouched after migration (verified by the opt-in migration test with stubbed `auth`/`storage` schemas; it does not exercise Supabase authorization or Storage behavior).
 
 ### 3.3 SSO login flow (FastAPI backend)
 
@@ -154,15 +159,17 @@
 
 - [x] Back-channel logout endpoint (`POST /campusfix/sso/backchannel-logout`): verify signature, `iss`, `aud=campusfix`, `exp`, `typ=mysuka_backchannel_logout`, `jti`; revoke sessions by `sub` (and `sid` if present); idempotent; replay-safe.
 - [x] Central session status validation hook every 1-5 minutes (`SESSION_CENTRAL_CHECK_SECONDS`, gated by `MYSUKA_STATUS_URL` per D5); on inactive/expired central session, revoke local SSO session and return 401.
+- [x] Keep SSO sessions during central-status outages only within `SESSION_CENTRAL_GRACE_SECONDS` (default 900 seconds), then fail closed.
+- [x] Throttle retries after central-status outages across workers using `sessions.last_central_attempt_at` (migration 007) and `SESSION_CENTRAL_RETRY_SECONDS`.
 - [x] Authenticated activity reporting hook (`MYSUKA_ACTIVITY_URL` per D5) for meaningful user actions (`create_report`, `update_report_status`), never for `/api/auth/me` polling.
 - [x] Frontend warning 2 minutes before idle expiry (`scheduleIdleWarning`); expiry redirects to My-SUKA login or local login.
+- [x] Periodically clean up expired SSO transactions, replay JTIs, and revoked sessions without deleting replay JTIs during their token-validity window (including clock skew).
 - [ ] Log the gap clearly if the My-SUKA side lacks back-channel or activity endpoints; do not claim global logout is done until it works end to end.
 
 ### 3.7 Frontend and routing
 
 - [x] Add `/campusfix/dashboard` page (`frontend/pages/dashboard.html` + `frontend/js/dashboard.js`) showing profile (photo, name, NIM/NIP), local role, and report entry/history.
-- [x] Dashboard button for `auth_source=mysuka`: **Kembali ke My-SUKA** -> `https://mysuka.web.id/dashboard`, pure navigation (no logout call, no local session revocation, no cookie deletion).
-- [x] Button for `auth_source=local` (admin/operational): **Logout/Keluar** that revokes only the local session (`POST /api/auth/logout`).
+- [x] All dashboard sessions have a **Kembali** link with no logout call, session revocation, cookie, or localStorage changes; `kembaliTarget=auto` routes by `auth_source`, with `mysuka` and `login` overrides (`login` is testing only).
 - [x] Replace the login page: remove the registration tab; main entry becomes a 'Login dengan My-SUKA' redirect; keep a separate local-login form for operational accounts.
 - [x] Use cookie session with `credentials: 'include'` (`apiFetch`) and CSRF header on writes.
 - [x] Make `app.js`, `admin.js`, `riwayat.js` read role/auth_source from `/api/auth/me`, not localStorage.
@@ -171,9 +178,12 @@
 
 ### 3.8 Deployment and infrastructure
 
+Owner: deployment team, see [docs/DEPLOYMENT_HANDOFF.md](DEPLOYMENT_HANDOFF.md).
+
 - [ ] Configure reverse proxy for `/campusfix` -> frontend and `/campusfix/api` (or chosen path) -> FastAPI; verify FastAPI `root_path` if used.
 - [ ] Register callback, back-channel endpoint, and dashboard URL in My-SUKA registry; confirm unique client secret for campusfix.
 - [ ] Ensure HTTPS everywhere, server time sync (NTP), and CORS allowlist matches final origins.
+- [ ] Startup validation rejects non-HTTPS My-SUKA URLs in production.
 - [ ] Add environment variables to deployment config and document them.
 - [ ] Document rollback: disable `SSO_ENABLED`, keep legacy login path available until validation completes.
 
@@ -182,17 +192,17 @@
 - [ ] Unit: PKCE/state generation and validation (missing, wrong, expired, reused).
 - [ ] Unit: JWT validation (bad signature, alg none/HS256, wrong iss/aud/service_id/typ, expired, future iat, unknown kid, inactive profile status, reused jti).
 - [ ] Unit: JIT provisioning (first login creates one mapping, second login reuses, concurrent logins, partial Supabase failure).
-- [ ] Unit: role mapping (global STAF does not become admin/petugas; local role not overwritten).
-- [ ] Integration: full callback flow with mocked My-SUKA exchange and JWKS.
-- [ ] Integration: wrong client/secret, unregistered redirect URI, code reuse, expired code (mock IdP behavior).
-- [ ] Integration: session idle timeout, absolute lifetime, revocation, central-status failure.
-- [ ] Integration: back-channel logout revokes sessions; second delivery is a no-op; invalid signature rejected; revoked session gets 401 on tickets/reports API.
-- [ ] Integration: `auth_source` cannot be set or altered from the client.
-- [ ] Integration: polling does not extend idle timer; real actions do.
+- [x] Unit: role mapping (global STAF does not become admin/petugas; local role not overwritten).
+- [x] Integration: full callback flow with mocked My-SUKA exchange and JWKS.
+- [x] Integration: wrong client/secret, unregistered redirect URI, code reuse, expired code (mock IdP behavior).
+- [x] Integration: session idle timeout, absolute lifetime, revocation, central-status failure.
+- [x] Integration: back-channel logout revokes sessions; second delivery is a no-op; invalid signature rejected; revoked session gets 401 on tickets/reports API.
+- [x] Integration: `auth_source` cannot be set or altered from the client.
+- [x] Integration: polling does not extend idle timer; real actions do.
 - [ ] Integration: registration disabled; local admin login and logout still work.
 - [ ] Regression: reports, photos, admin status flow, stats keep working with existing data and RLS.
-- [ ] UI/E2E: portal -> CampusFix dashboard -> Kembali ke My-SUKA -> another service without re-login; global logout from portal ends the CampusFix session.
-- [ ] Verify logs never contain code, tokens, secrets, or passwords.
+- [ ] UI/E2E: portal -> CampusFix dashboard -> **Kembali** to the configured target; global logout from portal ends the CampusFix session.
+- [x] Verify logs never contain code, tokens, secrets, or passwords.
 
 ## 4. Suggested execution order
 
@@ -203,7 +213,7 @@
 5. SSO login flow and mapping (3.3, 3.4) against a mock IdP, then against My-SUKA staging.
 6. Frontend rework (3.7).
 7. Back-channel logout, central validation, idle sync (3.6).
-8. Deployment/proxy and registry (3.8).
+8. Deployment/proxy and registry (3.8). Owner: deployment team, see [docs/DEPLOYMENT_HANDOFF.md](DEPLOYMENT_HANDOFF.md).
 9. Full test pass (3.9), then pilot with a small user group.
 10. Disable local registration and password login for main users; keep local login only for approved operational accounts.
 
@@ -222,7 +232,8 @@
 
 - [ ] No known XSS or dev-auth bypass remains; defaults are production-safe.
 - [ ] SSO login creates exactly one local mapping per `sub` and a server-side session with backend-set `auth_source`.
-- [ ] Callback lands on `/campusfix/dashboard`; the SSO dashboard shows **Kembali ke My-SUKA**; local sessions show Logout.
+- [ ] Callback lands on `/campusfix/dashboard`; all sessions show **Kembali** with a target selected by `kembaliTarget`.
+- [x] Idle warning has no extend action; session expiry is automatic and redirects to the appropriate login page.
 - [ ] Global logout, idle timeout, and central status checks revoke local SSO sessions.
 - [ ] Existing reports, photos, roles, and RLS still work.
 - [ ] No secrets or tokens in frontend, Git, or logs.

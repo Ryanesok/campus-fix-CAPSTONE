@@ -1,5 +1,7 @@
 # Campus Fix
 
+> **Team docs:** [Role guides and ownership rules](docs/team/README.md)
+
 Aplikasi web responsif untuk melaporkan kerusakan fasilitas kampus. AI mengategorikan jenis fasilitas (AC, Kursi, Lampu, Proyektor) dari foto, admin meninjau laporan, dan pelapor memantau status perbaikan.
 
 ## Alur
