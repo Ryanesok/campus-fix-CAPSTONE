@@ -119,7 +119,7 @@ def validate_internal_return_to(return_to: str | None, default_path: str) -> str
     return candidate
 
 
-def _decode_rs256_jwt(token: str, settings: Settings) -> dict:
+def _decode_rs256_jwt(token: str, settings: Settings, *, require_jti: bool = True) -> dict:
     try:
         header = jwt.get_unverified_header(token)
     except jwt.InvalidTokenError as exc:
@@ -142,7 +142,9 @@ def _decode_rs256_jwt(token: str, settings: Settings) -> dict:
             audience=settings.mysuka_client_id,
             issuer=settings.mysuka_issuer,
             leeway=settings.sso_clock_skew_seconds,
-            options={"require": ["iss", "aud", "sub", "iat", "exp", "jti"]},
+            options={
+                "require": ["iss", "aud", "sub", "iat", "exp"] + (["jti"] if require_jti else [])
+            },
         )
     except jwt.InvalidTokenError as exc:
         raise SsoError("Token SSO tidak valid atau kedaluwarsa.", 401) from exc
@@ -207,6 +209,29 @@ def verify_handoff_jwt(token: str, settings: Settings, db: Session) -> dict:
         raise SsoError("Token SSO sudah pernah digunakan.", 401)
 
     return claims
+
+
+def verify_widget_jwt(token: str, settings: Settings) -> UUID:
+    """Verify a portal widget token and return its subject. Reusable until exp."""
+    claims = _decode_rs256_jwt(token, settings, require_jti=False)
+
+    if claims.get("typ") != "mysuka_widget":
+        raise SsoError("Tipe token widget tidak valid.", 401)
+    if claims.get("service_id") != settings.mysuka_client_id:
+        raise SsoError("Service ID token tidak sesuai.", 401)
+
+    exp = claims["exp"]
+    if not isinstance(exp, (int, float)) or exp - claims["iat"] > 60:
+        raise SsoError("Masa berlaku token widget tidak valid.", 401)
+
+    profile = claims.get("profile")
+    if not isinstance(profile, dict) or profile.get("status") != "active":
+        raise SsoError("Akun My-SUKA tidak aktif atau tidak diizinkan.", 401)
+
+    try:
+        return UUID(str(claims["sub"]))
+    except ValueError as exc:
+        raise SsoError("Subject token tidak valid.", 401) from exc
 
 
 def verify_logout_jwt(
@@ -422,6 +447,10 @@ def check_central_session_status(session_row: UserSession, settings: Settings) -
                     "sid": session_row.mysuka_sid,
                 },
             )
+        if resp.status_code == 429 or resp.status_code >= 500:
+            # Gangguan sementara di My-SUKA: pemanggil memakai masa toleransi.
+            logger.warning("Status sesi pusat My-SUKA tidak tersedia: HTTP %s", resp.status_code)
+            return None
         if resp.status_code != 200:
             return False
         data = resp.json()
@@ -431,11 +460,48 @@ def check_central_session_status(session_row: UserSession, settings: Settings) -
         return None
 
 
+_ACTIVITY_MIN_INTERVAL_SECONDS = 60.0
+_ACTIVITY_PRUNE_THRESHOLD = 1000
+_activity_lock = threading.Lock()
+_activity_last_sent: dict[str, float] = {}
+
+
+def _activity_throttled(sid: str) -> bool:
+    """Return True if activity for this sid was already reported within the last minute.
+
+    In-process only: each worker keeps its own counter (no migration needed).
+    """
+    now = time.monotonic()
+    with _activity_lock:
+        last = _activity_last_sent.get(sid)
+        if last is not None and now - last < _ACTIVITY_MIN_INTERVAL_SECONDS:
+            return True
+        if len(_activity_last_sent) >= _ACTIVITY_PRUNE_THRESHOLD:
+            for key in [
+                k
+                for k, ts in _activity_last_sent.items()
+                if now - ts >= _ACTIVITY_MIN_INTERVAL_SECONDS
+            ]:
+                del _activity_last_sent[key]
+        _activity_last_sent[sid] = now
+        return False
+
+
 def report_meaningful_activity(
     session_row: UserSession, action: str, settings: Settings
 ) -> None:
-    """Report meaningful user activity to My-SUKA when MYSUKA_ACTIVITY_URL is configured (D5)."""
+    """Report meaningful user activity to My-SUKA when MYSUKA_ACTIVITY_URL is configured (D5).
+
+    The payload carries only client_id, client_secret, sub and sid (`action` is kept in the
+    signature for callers but is not sent). Sessions without a sid are skipped, and reports
+    are limited to one per minute per sid.
+    """
     if session_row.auth_source != "mysuka" or not settings.mysuka_activity_url:
+        return
+    sid = session_row.mysuka_sid
+    if not sid:
+        return
+    if _activity_throttled(sid):
         return
     try:
         with httpx.Client(timeout=3.0) as client:
@@ -445,8 +511,7 @@ def report_meaningful_activity(
                     "client_id": settings.mysuka_client_id,
                     "client_secret": settings.mysuka_client_secret,
                     "sub": str(session_row.mysuka_sub),
-                    "sid": session_row.mysuka_sid,
-                    "action": action,
+                    "sid": sid,
                 },
             )
     except Exception:

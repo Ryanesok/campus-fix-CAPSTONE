@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,8 @@ from app.core.session import (
     set_session_cookies,
 )
 from app.db.session import get_db
+from app.models.profile import Profile
+from app.models.report import Report, ReportStatus
 from app.models.sso import SsoReplayJti, SsoTransaction
 from app.services.cleanup import maybe_purge
 from app.services.sso import (
@@ -29,6 +31,7 @@ from app.services.sso import (
     validate_internal_return_to,
     verify_handoff_jwt,
     verify_logout_jwt,
+    verify_widget_jwt,
 )
 
 router = APIRouter(tags=["sso"])
@@ -64,6 +67,10 @@ def _sso_error_page(message: str, status_code: int) -> HTMLResponse:
     return HTMLResponse(content=html, status_code=status_code)
 
 
+@router.get(
+    "/campusfix/sso-start",
+    dependencies=[Depends(rate_limit("sso_login", 30, 60))],
+)
 @router.get(
     "/campusfix/sso/login",
     dependencies=[Depends(rate_limit("sso_login", 30, 60))],
@@ -189,6 +196,77 @@ def sso_callback(
     return redirect
 
 
+@router.get(
+    "/campusfix/api/widget/summary",
+    # Semua panggilan datang dari portal (satu IP), jadi batasnya longgar.
+    dependencies=[Depends(rate_limit("sso_widget", 600, 60))],
+)
+def widget_summary(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict:
+    settings = get_settings()
+    if not settings.sso_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SSO My-SUKA belum diaktifkan.",
+        )
+
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Token widget diperlukan.")
+    try:
+        sub = verify_widget_jwt(token.strip(), settings)
+    except SsoError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    active_count = 0
+    reports: list[Report] = []
+    profile = db.scalar(select(Profile).where(Profile.mysuka_user_id == sub))
+    if profile is not None and profile.is_active and profile.status == "active":
+        active_count = db.scalar(
+            select(func.count())
+            .select_from(Report)
+            .where(
+                Report.reporter_id == profile.id,
+                Report.status.in_([ReportStatus.PENDING, ReportStatus.ACCEPTED]),
+            )
+        )
+        reports = list(
+            db.scalars(
+                select(Report)
+                .where(Report.reporter_id == profile.id)
+                .order_by(Report.updated_at.desc())
+                .limit(10)
+            )
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "status": "success",
+        "data": {
+            "summary_title": "Laporan Saya",
+            "active_count": active_count,
+            "count_label": "Laporan Aktif",
+            "recent_items": [
+                {
+                    "id": str(report.id),
+                    "title": f"{report.final_category.value} - {report.location}"[:80],
+                    "subtitle": report.status.value,
+                    "updated_at": _as_utc(report.updated_at).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                for report in reports
+            ],
+            "action_url": "/campusfix/dashboard",
+        },
+    }
+
+
+@router.post(
+    "/campusfix/api/backchannel-logout",
+    dependencies=[Depends(rate_limit("sso_backchannel", 60, 60))],
+)
 @router.post(
     "/campusfix/sso/backchannel-logout",
     dependencies=[Depends(rate_limit("sso_backchannel", 60, 60))],

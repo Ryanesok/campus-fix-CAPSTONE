@@ -50,9 +50,12 @@ Useful endpoints:
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/campusfix/sso/login` | Start My-SUKA login. |
+| GET | `/campusfix/sso-start` | Start My-SUKA login (the path the portal calls; alias of `/campusfix/sso/login`). |
+| GET | `/campusfix/sso/login` | Start My-SUKA login (original path, kept). |
 | GET | `/campusfix/sso-callback` | Handle the authorization callback. |
-| POST | `/campusfix/sso/backchannel-logout` | Verify logout and revoke sessions. |
+| POST | `/campusfix/api/backchannel-logout` | Verify logout and revoke sessions (the path the portal calls; alias of `/campusfix/sso/backchannel-logout`). |
+| POST | `/campusfix/sso/backchannel-logout` | Verify logout and revoke sessions (original path, kept). |
+| GET | `/campusfix/api/widget/summary` | Portal widget summary; Bearer widget JWT (`typ=mysuka_widget`, no `jti`, reusable until `exp`). Returns only the token subject's own reports. |
 | POST | `/api/auth/login` | Local operational-account login. |
 | POST | `/api/auth/register` | Registration route; disabled by default. |
 | GET | `/api/auth/me` | Read the current user and session metadata. |
@@ -81,6 +84,12 @@ Tests live in `backend/tests/`. From the repository root, run
 `.venv\Scripts\python.exe -m pytest backend\tests -q`. The PostgreSQL migration
 test in `backend/tests/test_migrations_postgres.py` is opt-in through
 `MIGRATION_TEST_DATABASE_URL`; see [development instructions](../DEVELOPMENT.md).
+
+Activity reporting (`report_meaningful_activity`) sends only `client_id`,
+`client_secret`, `sid` and `sub`, at most once per minute per `sid`. The throttle
+is in-process, so each worker counts separately. Sessions without a `sid` are
+skipped. For the central status check, HTTP 429 and 5xx count as unreachable, so
+the grace period applies; `active=false` and other non-200 responses revoke.
 
 ## What changed in this release
 
