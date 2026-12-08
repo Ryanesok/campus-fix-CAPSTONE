@@ -356,3 +356,58 @@ test("Kembali buttons select target by mode and auth source without side effects
         }
     }
 });
+
+test("login page builds /campusfix/sso-start without duplicating /campusfix", async () => {
+    for (const [apiBaseUrl, expectedHref] of [
+        ["/campusfix", "/campusfix/sso-start"],
+        ["http://127.0.0.1:8000", "http://127.0.0.1:8000/campusfix/sso-start"],
+        ["https://campusfix.ahmadnajib.eu.cc/campusfix", "https://campusfix.ahmadnajib.eu.cc/campusfix/sso-start"],
+    ]) {
+        const callbacks = {};
+        const btnSsoLogin = { href: "" };
+        const loginAlert = { className: "", textContent: "", classList: { add() {}, remove() {} } };
+        const elements = {
+            formLogin: { addEventListener() {} },
+            loginAlert,
+            btnSsoLogin,
+        };
+        const window = {
+            CAMPUSFIX_CONFIG: { API_BASE_URL: apiBaseUrl },
+            location: { href: "", pathname: "/campusfix/pages/login.html", search: "", hash: "" },
+            history: { replaceState() {} },
+            CampusFixSession: {
+                clearAuthSession() {},
+                fetchCurrentSession: async () => null,
+            },
+        };
+        const document = {
+            title: "Masuk",
+            body: null,
+            cookie: "",
+            addEventListener: (event, handler) => { callbacks[event] = handler; },
+            getElementById: (id) => elements[id] || null,
+        };
+        const context = vm.createContext({ window, document, URLSearchParams, URL, Headers, console });
+        vm.runInContext(fs.readFileSync(path.join(frontendRoot, "js", "common.js"), "utf8"), context);
+        vm.runInContext(fs.readFileSync(path.join(frontendRoot, "js", "login.js"), "utf8"), context);
+
+        await callbacks.DOMContentLoaded();
+
+        assert.equal(btnSsoLogin.href, expectedHref);
+    }
+});
+
+test("appUrl resolves page paths cleanly under /campusfix/dashboard", () => {
+    const window = {
+        CAMPUSFIX_CONFIG: { API_BASE_URL: "/campusfix" },
+        location: { pathname: "/campusfix/dashboard" },
+    };
+    const document = { body: null, cookie: "" };
+    const context = vm.createContext({ window, document, URL, Headers, console });
+    vm.runInContext(fs.readFileSync(path.join(frontendRoot, "js", "common.js"), "utf8"), context);
+
+    assert.equal(window.CampusFixCommon.appUrl("index.html"), "/campusfix/index.html");
+    assert.equal(window.CampusFixCommon.appUrl("pages/riwayat.html"), "/campusfix/pages/riwayat.html");
+    assert.equal(window.CampusFixCommon.appUrl("pages/admin.html"), "/campusfix/pages/admin.html");
+    assert.equal(window.CampusFixCommon.appUrl("pages/login.html"), "/campusfix/pages/login.html");
+});

@@ -1,75 +1,117 @@
 // frontend/js/dashboard.js
-const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { appUrl } = window.CampusFixCommon;
-const { fetchCurrentSession, isRedirecting, scheduleIdleWarning } = window.CampusFixSession;
-
-const MYSUKA_PORTAL_DASHBOARD = "https://mysuka.web.id/dashboard";
-
-document.addEventListener("DOMContentLoaded", async () => {
-    const linkBuatLaporan = document.getElementById("linkBuatLaporan");
-    const linkRiwayat = document.getElementById("linkRiwayat");
-    const linkAdmin = document.getElementById("linkAdmin");
-    if (linkBuatLaporan) linkBuatLaporan.href = appUrl("index.html");
-    if (linkRiwayat) linkRiwayat.href = appUrl("pages/riwayat.html");
-    if (linkAdmin) linkAdmin.href = appUrl("pages/admin.html");
-
-    const me = await fetchCurrentSession(API_BASE_URL);
-    if (!me) {
-        if (!isRedirecting()) window.location.href = appUrl("pages/login.html");
+(function () {
+    if (window.__campusfixDashboardInitialized) {
         return;
     }
+    window.__campusfixDashboardInitialized = true;
 
-    const profile = me.profile || {};
-    const authSource = me.auth_source || "local";
+    const MYSUKA_DASHBOARD_URL = "https://mysuka.web.id/dashboard";
+    const FALLBACK_AVATAR_URL = "https://placehold.co/128x128?text=User";
 
-    const nameEl = document.getElementById("profileName");
-    const metaEl = document.getElementById("profileMeta");
-    const roleEl = document.getElementById("profileRole");
-    const photoEl = document.getElementById("profilePhoto");
-    const actionContainer = document.getElementById("portalActionContainer");
-    const navActions = document.getElementById("navActions");
+    function resolveKembaliHref(authSource) {
+        const rawTarget = (window.CAMPUSFIX_CONFIG && window.CAMPUSFIX_CONFIG.kembaliTarget) || "auto";
+        const mode = ["auto", "mysuka", "login"].includes(rawTarget) ? rawTarget : "auto";
+        const shouldUseMysuka = mode === "mysuka" || (mode === "auto" && authSource === "mysuka");
 
-    if (nameEl) nameEl.textContent = profile.full_name || "Pengguna CampusFix";
-    if (metaEl) {
-        const parts = [];
-        if (profile.nim_nip) parts.push(`NIM/NIP: ${profile.nim_nip}`);
-        if (profile.email) parts.push(profile.email);
-        metaEl.textContent = parts.join(" • ") || `ID: ${me.id}`;
-    }
-    if (roleEl) {
-        roleEl.textContent = me.role === "admin" ? "Admin" : "Pelapor";
-    }
-    if (photoEl && profile.photo_url && String(profile.photo_url).startsWith("https://")) {
-        photoEl.src = profile.photo_url;
+        if (shouldUseMysuka) {
+            return MYSUKA_DASHBOARD_URL;
+        }
+        return window.CampusFixCommon.appUrl("pages/login.html?kembali=1");
     }
 
-    if (me.role === "admin") {
-        const adminCol = document.getElementById("adminCardCol");
-        if (adminCol) adminCol.classList.remove("d-none");
+    function createPlainKembaliLink(href, className) {
+        const anchor = document.createElement("a");
+        anchor.href = href;
+        anchor.textContent = "Kembali";
+        anchor.className = className;
+        return anchor;
     }
 
-    const configuredKembaliTarget = window.CAMPUSFIX_CONFIG.kembaliTarget;
-    const kembaliMode = ["auto", "mysuka", "login"].includes(configuredKembaliTarget)
-        ? configuredKembaliTarget
-        : "auto";
-    const kembaliTarget = kembaliMode === "mysuka" || (kembaliMode === "auto" && authSource === "mysuka")
-        ? MYSUKA_PORTAL_DASHBOARD
-        : appUrl("pages/login.html?kembali=1");
-    const cardButton = document.createElement("a");
-    cardButton.href = kembaliTarget;
-    cardButton.className = "btn btn-ds-primary";
-    cardButton.textContent = "Kembali";
-    if (actionContainer) actionContainer.appendChild(cardButton);
+    document.addEventListener("DOMContentLoaded", async () => {
+        const { getApiBaseUrl, appUrl, resolveSafePhotoUrl } = window.CampusFixCommon;
+        const { fetchCurrentSession, isRedirecting, scheduleIdleWarning } = window.CampusFixSession;
 
-    if (navActions) {
-        const navButton = document.createElement("a");
-        navButton.href = kembaliTarget;
-        navButton.className = "btn btn-outline-light btn-sm";
-        navButton.textContent = "Kembali";
-        navActions.appendChild(navButton);
-    }
+        const apiBaseUrl = getApiBaseUrl();
+        const me = await fetchCurrentSession(apiBaseUrl);
 
-    if (me.session) {
-        scheduleIdleWarning(me.session, authSource);
-    }
-});
+        if (!me) {
+            if (!isRedirecting()) {
+                window.location.href = appUrl("pages/login.html");
+            }
+            return;
+        }
+
+        const authSource = me.auth_source || localStorage.getItem("campusfix_auth_source") || "local";
+        if (me.session) {
+            scheduleIdleWarning(me.session, authSource);
+        }
+
+        // Perbarui tautan kartu agar tetap valid di bawah subpath /campusfix/dashboard
+        const linkBuatLaporan = document.getElementById("linkBuatLaporan");
+        if (linkBuatLaporan) {
+            linkBuatLaporan.href = appUrl("index.html");
+        }
+
+        const linkRiwayat = document.getElementById("linkRiwayat");
+        if (linkRiwayat) {
+            linkRiwayat.href = appUrl("pages/riwayat.html");
+        }
+
+        const linkAdmin = document.getElementById("linkAdmin");
+        if (linkAdmin) {
+            linkAdmin.href = appUrl("pages/admin.html");
+        }
+
+        const adminCardCol = document.getElementById("adminCardCol");
+        if (adminCardCol && me.role === "admin") {
+            adminCardCol.classList.remove("d-none");
+        }
+
+        // Tampilkan informasi profil pengguna menggunakan textContent (aman dari XSS)
+        const profile = me.profile || {};
+        const displayName = profile.full_name || profile.name || me.full_name || me.name || me.email || "Pengguna CampusFix";
+        const metaParts = [];
+        if (profile.nim || me.nim) metaParts.push(`NIM: ${profile.nim || me.nim}`);
+        if (profile.email || me.email) metaParts.push(profile.email || me.email);
+
+        const profileNameEl = document.getElementById("profileName");
+        if (profileNameEl) {
+            profileNameEl.textContent = displayName;
+        }
+
+        const profileMetaEl = document.getElementById("profileMeta");
+        if (profileMetaEl) {
+            profileMetaEl.textContent = metaParts.length > 0 ? metaParts.join(" • ") : `Sumber login: ${authSource}`;
+        }
+
+        const profileRoleEl = document.getElementById("profileRole");
+        if (profileRoleEl) {
+            profileRoleEl.textContent = me.role === "admin" ? "Admin Fasilitas" : "Pelapor";
+        }
+
+        const profilePhotoEl = document.getElementById("profilePhoto");
+        if (profilePhotoEl) {
+            const photoSource = { photo_url: profile.avatar_url || profile.photo_url || me.avatar_url || "" };
+            profilePhotoEl.src = typeof resolveSafePhotoUrl === "function"
+                ? resolveSafePhotoUrl(photoSource, apiBaseUrl, FALLBACK_AVATAR_URL)
+                : FALLBACK_AVATAR_URL;
+        }
+
+        // Pasang tautan Kembali di navbar & kartu profil tanpa efek samping logout
+        const kembaliHref = resolveKembaliHref(authSource);
+
+        const navActions = document.getElementById("navActions");
+        if (navActions) {
+            navActions.appendChild(
+                createPlainKembaliLink(kembaliHref, "btn btn-outline-light btn-sm px-3")
+            );
+        }
+
+        const portalActionContainer = document.getElementById("portalActionContainer");
+        if (portalActionContainer) {
+            portalActionContainer.appendChild(
+                createPlainKembaliLink(kembaliHref, "btn btn-outline-success btn-sm px-3")
+            );
+        }
+    });
+})();

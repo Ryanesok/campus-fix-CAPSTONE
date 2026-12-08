@@ -1,7 +1,20 @@
 // frontend/js/login.js
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { appUrl, apiFetch } = window.CampusFixCommon;
+const { appUrl, apiFetch, buildSsoStartUrl } = window.CampusFixCommon;
 const { clearAuthSession, fetchCurrentSession } = window.CampusFixSession;
+
+function resolveSsoStartUrl(apiBaseUrl) {
+    if (typeof buildSsoStartUrl === "function") {
+        return buildSsoStartUrl(apiBaseUrl);
+    }
+    const cleanBase = String(apiBaseUrl || "").trim().replace(/\/+$/, "");
+    if (!cleanBase || cleanBase === "/campusfix") {
+        return "/campusfix/sso-start";
+    }
+    return cleanBase.endsWith("/campusfix")
+        ? `${cleanBase}/sso-start`
+        : `${cleanBase}/campusfix/sso-start`;
+}
 
 function extractApiError(data, fallbackMsg) {
     if (!data) return fallbackMsg;
@@ -17,7 +30,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btnSsoLogin = document.getElementById("btnSsoLogin");
 
     if (btnSsoLogin) {
-        btnSsoLogin.href = `${API_BASE_URL}/campusfix/sso/login`;
+        btnSsoLogin.href = resolveSsoStartUrl(API_BASE_URL);
     }
 
     const params = new URLSearchParams(window.location.search);

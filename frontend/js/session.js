@@ -1,5 +1,9 @@
 // frontend/js/session.js
 (function () {
+    if (window.CampusFixSession) {
+        return;
+    }
+
     const LOGIN_REL_PATH = "pages/login.html";
     const MYSUKA_LOGIN_URL = "https://mysuka.web.id/login";
     let idleShouldWarn = false;
