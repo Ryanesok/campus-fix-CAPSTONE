@@ -49,6 +49,18 @@ class JwksClient:
             self._fetched_at = 0.0
             self._url = ""
 
+    def warm(self, jwks_url: str) -> int:
+        """Fetch and cache signing keys ahead of the first request. Returns the key count.
+
+        Raises SsoError if My-SUKA is unreachable; callers decide whether that is fatal.
+        """
+        keys = self._fetch_keys(jwks_url)
+        with self._lock:
+            self._url = jwks_url
+            self._keys = keys
+            self._fetched_at = time.monotonic()
+        return len(keys)
+
     def _fetch_keys(self, jwks_url: str) -> dict[str, object]:
         try:
             with httpx.Client(timeout=5.0) as client:

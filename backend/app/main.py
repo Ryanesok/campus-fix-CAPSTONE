@@ -20,6 +20,16 @@ def _preload_model() -> None:
     get_model()
 
 
+def _warm_jwks() -> None:
+    from app.services.sso import jwks_client
+
+    current = get_settings()
+    if not current.sso_enabled or not current.mysuka_jwks_url.strip():
+        return
+    count = jwks_client.warm(current.mysuka_jwks_url)
+    logger.info("JWKS My-SUKA dimuat saat startup: %s kunci", count)
+
+
 def validate_startup_security() -> None:
     current = get_settings()
     if current.app_env.strip().lower() == "production" and current.allow_dev_auth:
@@ -75,6 +85,11 @@ def validate_startup_security() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     validate_startup_security()
+    try:
+        await run_in_threadpool(_warm_jwks)
+    except Exception:
+        # Server tetap start; JWKS akan diambil lagi saat request pertama.
+        logger.warning("Gagal memanaskan cache JWKS saat startup", exc_info=True)
     if settings.preload_model:
         try:
             await run_in_threadpool(_preload_model)
