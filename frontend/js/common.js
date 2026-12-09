@@ -1,5 +1,9 @@
 // frontend/js/common.js
 (function () {
+    if (window.CampusFixCommon) {
+        return;
+    }
+
     const HTML_ESCAPE_MAP = {
         "&": "&amp;",
         "<": "&lt;",
@@ -30,6 +34,17 @@
             }
         }
         throw new Error(msg);
+    }
+
+    function buildSsoStartUrl(apiBaseUrl) {
+        const cleanBase = String(apiBaseUrl || "").trim().replace(/\/+$/, "");
+        if (!cleanBase || cleanBase === "/campusfix") {
+            return "/campusfix/sso-start";
+        }
+        if (cleanBase.endsWith("/campusfix")) {
+            return `${cleanBase}/sso-start`;
+        }
+        return `${cleanBase}/campusfix/sso-start`;
     }
 
     function isExpectedStorageHost(hostname, apiBaseUrl) {
@@ -138,6 +153,7 @@
     window.CampusFixCommon = {
         escapeHtml,
         getApiBaseUrl,
+        buildSsoStartUrl,
         resolveSafePhotoUrl,
         getBasePath,
         appUrl,
