@@ -1,112 +1,117 @@
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
+const { appUrl, apiFetch, buildSsoStartUrl, applyContextTheme } = window.CampusFixCommon;
+const { clearAuthSession, fetchCurrentSession } = window.CampusFixSession;
 
-document.addEventListener("DOMContentLoaded", () => {
+function resetThemeToLocal() {
+    if (typeof applyContextTheme === "function") {
+        applyContextTheme("local");
+    }
+}
+
+function resolveSsoStartUrl(apiBaseUrl) {
+    if (typeof buildSsoStartUrl === "function") {
+        return buildSsoStartUrl(apiBaseUrl);
+    }
+    const cleanBase = String(apiBaseUrl || "").trim().replace(/\/+$/, "");
+    if (!cleanBase || cleanBase === "/campusfix") {
+        return "/campusfix/sso-start";
+    }
+    return cleanBase.endsWith("/campusfix")
+        ? `${cleanBase}/sso-start`
+        : `${cleanBase}/campusfix/sso-start`;
+}
+
+function extractApiError(data, fallbackMsg) {
+    if (!data) return fallbackMsg;
+    if (Array.isArray(data.detail)) {
+        return data.detail.map(err => err.msg).join(", ");
+    }
+    return data.detail || data.message || fallbackMsg;
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
     const formLogin = document.getElementById("formLogin");
-    const formRegister = document.getElementById("formRegister");
-    
-    // --- LOGIC FORM LOGIN ---
-    formLogin.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        
-        const email = document.getElementById("loginEmail").value;
-        const password = document.getElementById("loginPassword").value;
-        const btnLogin = document.getElementById("btnLogin");
-        const loginAlert = document.getElementById("loginAlert");
+    const loginAlert = document.getElementById("loginAlert");
+    const btnSsoLogin = document.getElementById("btnSsoLogin");
 
-        // UI Loading State
-        btnLogin.disabled = true;
-        btnLogin.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Memeriksa...`;
-        loginAlert.classList.add("d-none");
+    if (btnSsoLogin) {
+        btnSsoLogin.href = resolveSsoStartUrl(API_BASE_URL);
+    }
 
-        try {
-            // Hit Endpoint Login
-            const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email, password })
-            });
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("expired") === "1") {
+        clearAuthSession();
+        resetThemeToLocal();
+        window.history.replaceState({}, document.title, window.location.pathname);
+        loginAlert.className = "alert alert-ds alert-warning py-2 text-center";
+        loginAlert.textContent = "Sesi login Anda telah berakhir karena tidak aktif terlalu lama. Silakan masuk kembali.";
+        loginAlert.classList.remove("d-none");
+    } else if (params.get("kembali") === "1") {
+        resetThemeToLocal();
+        params.delete("kembali");
+        const query = params.toString();
+        const cleanUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+    } else {
+        const me = await fetchCurrentSession(API_BASE_URL, { redirectOn401: false });
+        if (me) {
+            const target = me.role === "admin" ? "pages/admin.html" : "pages/dashboard.html";
+            window.location.href = appUrl(target);
+            return;
+        }
+        resetThemeToLocal();
+    }
 
-            const data = await response.json();
+    if (formLogin) {
+        formLogin.addEventListener("submit", async (e) => {
+            e.preventDefault();
 
-            if (response.ok) {
-                // Asumsi Backend mengembalikan token & data user (termasuk role)
-                localStorage.setItem("campusfix_token", data.token);
-                localStorage.setItem("campusfix_role", data.user.role); // "pelapor" atau "admin"
-                
-                // Tampilkan sukses
-                loginAlert.className = "alert alert-success py-2 text-center small rounded-3";
-                loginAlert.textContent = "Login berhasil! Mengalihkan...";
-                loginAlert.classList.remove("d-none");
+            const email = document.getElementById("loginEmail").value.trim();
+            const password = document.getElementById("loginPassword").value;
+            const btnLogin = document.getElementById("btnLogin");
 
-                // Redirect berdasarkan peran sesuai Dokumen Project Plan
-                setTimeout(() => {
-                    if (data.user.role === "admin") {
-                        window.location.href = "admin.html"; // Ke dashboard admin
-                    } else {
-                        window.location.href = "../index.html"; // Ke form laporan (beranda pelapor)
+            btnLogin.disabled = true;
+            btnLogin.textContent = "Memeriksa...";
+            loginAlert.classList.add("d-none");
+
+            try {
+                const response = await apiFetch(`${API_BASE_URL}/api/auth/login`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json().catch(() => ({}));
+
+                if (response.ok) {
+                    const role = (data.user && data.user.role) || data.role || "reporter";
+                    if (data.token) {
+                        localStorage.setItem("campusfix_token", data.token);
                     }
-                }, 1000);
-            } else {
-                // Jika password/email salah
-                loginAlert.className = "alert alert-danger py-2 text-center small rounded-3";
-                loginAlert.textContent = data.message || "Email atau password salah!";
+                    localStorage.setItem("campusfix_auth_source", "local");
+                    resetThemeToLocal();
+
+                    loginAlert.className = "alert alert-ds alert-success py-2 text-center";
+                    loginAlert.textContent = "Login berhasil! Mengalihkan...";
+                    loginAlert.classList.remove("d-none");
+
+                    setTimeout(() => {
+                        window.location.href = appUrl(role === "admin" ? "pages/admin.html" : "pages/dashboard.html");
+                    }, 500);
+                } else {
+                    loginAlert.className = "alert alert-ds alert-danger py-2 text-center";
+                    loginAlert.textContent = extractApiError(data, "Email atau password salah!");
+                    loginAlert.classList.remove("d-none");
+                }
+            } catch (error) {
+                console.error("Error Login:", error);
+                loginAlert.className = "alert alert-ds alert-danger py-2 text-center";
+                loginAlert.textContent = "Gagal terhubung ke server. Pastikan backend aktif.";
                 loginAlert.classList.remove("d-none");
+            } finally {
+                btnLogin.disabled = false;
+                btnLogin.textContent = "Masuk Lokal";
             }
-        } catch (error) {
-            console.error("Error Login:", error);
-            loginAlert.className = "alert alert-danger py-2 text-center small rounded-3";
-            loginAlert.textContent = "Gagal terhubung ke server. Pastikan backend aktif.";
-            loginAlert.classList.remove("d-none");
-        } finally {
-            btnLogin.disabled = false;
-            btnLogin.textContent = "Masuk";
-        }
-    });
-
-    // --- LOGIC FORM REGISTRASI  ---
-    formRegister.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        
-        const nama = document.getElementById("regNama").value;
-        const email = document.getElementById("regEmail").value;
-        const password = document.getElementById("regPassword").value;
-        const btnRegister = document.getElementById("btnRegister");
-        const registerAlert = document.getElementById("registerAlert");
-
-        // UI Loading State
-        btnRegister.disabled = true;
-        btnRegister.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Memproses...`;
-        registerAlert.classList.add("d-none");
-
-        try {
-            // Hit Endpoint Register
-            const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ nama, email, password, role: "pelapor" }) // Paksa role pelapor
-            });
-
-            const data = await response.json();
-
-            if (response.ok) {
-                // Tampilkan sukses
-                registerAlert.className = "alert alert-success py-2 text-center small rounded-3";
-                registerAlert.innerHTML = `Pendaftaran berhasil! Silakan <a href="#" onclick="document.getElementById('login-tab').click()">Masuk di sini</a>.`;
-                registerAlert.classList.remove("d-none");
-                formRegister.reset();
-            } else {
-                registerAlert.className = "alert alert-danger py-2 text-center small rounded-3";
-                registerAlert.textContent = data.message || "Gagal mendaftar. Email mungkin sudah digunakan.";
-                registerAlert.classList.remove("d-none");
-            }
-        } catch (error) {
-            console.error("Error Register:", error);
-            registerAlert.className = "alert alert-danger py-2 text-center small rounded-3";
-            registerAlert.textContent = "Gagal terhubung ke server.";
-            registerAlert.classList.remove("d-none");
-        } finally {
-            btnRegister.disabled = false;
-            btnRegister.textContent = "Daftar Sekarang";
-        }
-    });
+        });
+    }
 });

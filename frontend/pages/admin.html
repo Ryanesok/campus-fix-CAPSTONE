@@ -3,62 +3,282 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https: http://127.0.0.1:8000 http://localhost:8000;">
+    <link rel="icon" href="data:,">
     <title>Dashboard Admin - CampusFix</title>
+
+    <link rel="preload" href="/assets/design/v1/tokens.css" as="style">
+    <link rel="stylesheet" href="/assets/design/v1/tokens.css">
+    <script type="module" src="/assets/superapp-navbar.js" async></script>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
     <style>
+        :root {
+            --ds-primary: #155E38;
+            --ds-primary-dark: #0F4A2C;
+            --ds-primary-soft: #E4F1E8;
+            --ds-secondary-gold: #C59B27;
+            --ds-bg-page: #F8FAFC;
+            --ds-surface: #FFFFFF;
+            --ds-text-main: #14261B;
+            --ds-text-muted: #44574B;
+            --ds-border: #D5E2DA;
+            --ds-status-new: #5E6E63;
+            --ds-status-warning: #A8540A;
+            --ds-status-process: #1C5DA8;
+            --ds-status-done: #1B7A43;
+            --ds-status-reject: #B3261E;
+            --ds-radius-sm: 6px;
+            --ds-radius-md: 10px;
+            --ds-radius-lg: 16px;
+        }
+
+        [data-theme="mysuka"] {
+            --ds-primary: var(--ms-color-primary, #155E38);
+            --ds-primary-dark: var(--ms-color-primary-dark, #0F4A2C);
+            --ds-primary-soft: var(--ms-color-primary-soft, #E4F1E8);
+            --ds-secondary-gold: var(--ms-color-secondary, #C59B27);
+            --ds-bg-page: var(--ms-color-background, #F8FAFC);
+            --ds-surface: var(--ms-color-surface, #FFFFFF);
+            --ds-text-main: var(--ms-color-text, #14261B);
+            --ds-text-muted: var(--ms-color-text-muted, #44574B);
+            --ds-border: var(--ms-color-border, #DCE7E0);
+            --ds-status-warning: var(--ms-color-warning, #A8540A);
+            --ds-status-process: var(--ms-color-info, #1C5DA8);
+            --ds-status-done: var(--ms-color-success, #1B7A43);
+            --ds-status-reject: var(--ms-color-danger, #B3261E);
+            --ds-radius-sm: var(--ms-radius-sm, 6px);
+            --ds-radius-md: var(--ms-radius-md, 10px);
+            --ds-radius-lg: var(--ms-radius-lg, 16px);
+        }
+
         body {
-            font-family: 'Poppins', sans-serif;
-            background-color: #f4f7f6;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--ds-bg-page);
+            color: var(--ds-text-main);
+            font-size: 14px;
+        }
+
+        [data-theme="mysuka"] body {
+            font-family: var(--ms-font, 'Plus Jakarta Sans', sans-serif);
+            background-color: var(--ms-color-background, #F8FAFC);
+            color: var(--ms-color-text, #14261B);
+            padding-top: var(--ms-navbar-height, 64px);
+        }
+
+        @media (max-width: 767.98px) {
+            [data-theme="mysuka"] body {
+                padding-top: var(--ms-navbar-height, 56px);
+            }
+        }
+
+        .mysuka-subnav {
+            display: none;
+        }
+
+        [data-theme="mysuka"] .mysuka-subnav {
+            display: flex;
+        }
+
+        /* Navbar */
+        .navbar-campusfix {
+            background-color: var(--ds-primary-dark);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .brand-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.12);
+            border: 2px solid var(--ds-secondary-gold);
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-nav-logout {
+            background-color: rgba(255, 255, 255, 0.12);
+            color: #FFFFFF;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: var(--ds-radius-md);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 0.45rem 0.95rem;
+        }
+
+        .btn-nav-logout:hover {
+            background-color: #FFFFFF;
+            color: var(--ds-primary-dark);
         }
         
         .card-custom {
-            border: none;
-            border-radius: 1rem;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+            background-color: var(--ds-surface);
+            border: 1px solid var(--ds-border);
+            border-radius: var(--ds-radius-lg);
+            box-shadow: 0 4px 16px rgba(20, 38, 27, 0.04);
         }
 
-        .table-custom th {
-            background-color: #f8f9fa;
+        /* Kartu Statistik Bulanan */
+        .stat-card {
+            background-color: var(--ds-surface);
+            border: 1px solid var(--ds-border);
+            border-radius: var(--ds-radius-lg);
+            box-shadow: 0 4px 14px rgba(20, 38, 27, 0.03);
+        }
+
+        .stat-card-highlight {
+            background-color: var(--ds-primary-dark);
+            border-color: var(--ds-primary-dark);
+            color: var(--ms-color-text-on-primary, #FFFFFF);
+        }
+
+        .stat-icon-box {
+            width: 38px;
+            height: 38px;
+            border-radius: var(--ds-radius-md);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 17px;
+        }
+
+        .trend-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            border-radius: var(--ds-radius-sm);
+            padding: 0.25rem 0.6rem;
+            font-size: 12px;
             font-weight: 600;
-            color: #495057;
-            border-bottom: 2px solid #dee2e6;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 250px;
+            width: 100%;
+        }
+
+        /* Header Tabel memakai Soft Green #E4F1E8 */
+        .table-custom th {
+            background-color: var(--ds-primary-soft);
+            font-weight: 700;
+            font-size: 13px;
+            color: var(--ds-text-main);
+            border-bottom: 1px solid var(--ds-border);
         }
 
         .table-custom td {
             vertical-align: middle;
+            border-bottom-color: var(--ds-border);
+            font-size: 14px;
         }
 
         .status-badge {
-            border-radius: 50rem;
-            padding: 0.35rem 0.8rem;
-            font-weight: 500;
-            font-size: 0.8rem;
+            border-radius: var(--ds-radius-sm);
+            padding: 0.35rem 0.75rem;
+            font-weight: 600;
+            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .filter-select-ds {
+            background-color: var(--ds-surface);
+            border: 1.5px solid var(--ds-border);
+            border-radius: var(--ds-radius-md);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--ds-text-main);
+            padding: 0.45rem 0.85rem;
+        }
+
+        .filter-select-ds:focus {
+            border-color: var(--ds-primary);
+            box-shadow: 0 0 0 0.2rem rgba(21, 94, 56, 0.15);
+        }
+
+        .btn-ds-primary {
+            background-color: var(--ds-primary);
+            border-color: var(--ds-primary);
+            color: var(--ms-color-text-on-primary, #FFFFFF);
+            border-radius: var(--ds-radius-md);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .btn-ds-primary:hover, .btn-ds-primary:focus {
+            background-color: var(--ds-primary-dark);
+            border-color: var(--ds-primary-dark);
+            color: var(--ms-color-text-on-primary, #FFFFFF);
+        }
+
+        .btn-ds-detail {
+            background-color: var(--ds-surface);
+            border: 1.5px solid var(--ds-border);
+            color: var(--ds-text-main);
+            border-radius: var(--ds-radius-md);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .btn-ds-detail:hover {
+            background-color: var(--ds-primary-soft);
+            border-color: var(--ds-primary);
+            color: var(--ds-primary);
+        }
+
+        .form-control-ds, .form-select-ds {
+            background-color: var(--ds-surface);
+            border: 1.5px solid var(--ds-border);
+            border-radius: var(--ds-radius-md);
+            font-size: 14px;
+            color: var(--ds-text-main);
+        }
+
+        .form-control-ds:focus, .form-select-ds:focus {
+            border-color: var(--ds-primary);
+            box-shadow: 0 0 0 0.2rem rgba(21, 94, 56, 0.15);
         }
 
         /* Foto di Modal */
         #modalFotoLaporan {
             width: 100%;
             max-height: 300px;
-            object-fit: cover;
-            border-radius: 0.5rem;
+            object-fit: contain;
+            background-color: var(--ds-primary-soft);
+            border-color: var(--ds-border) !important;
+            border-radius: var(--ds-radius-md);
+            cursor: zoom-in;
+            transition: transform 0.2s ease;
+        }
+
+        #modalFotoLaporan:hover {
+            transform: scale(1.01);
         }
     </style>
 </head>
 <body>
 
+    <superapp-navbar id="superappNavbar" class="d-none" auth-source="mysuka" active-app="campusfix"></superapp-navbar>
+
     <!-- Navbar Admin -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm mb-4 py-3">
+    <nav id="nativeNavbar" class="navbar navbar-expand-lg navbar-campusfix mb-4 py-3">
         <div class="container-fluid px-4">
-            <a class="navbar-brand fw-bold d-flex align-items-center" href="#">
-                <i class="bi bi-shield-lock-fill fs-4 me-2"></i>
-                CampusFix Admin
+            <a class="navbar-brand fw-bold text-white d-flex align-items-center mb-0" href="admin.html">
+                <div class="brand-avatar me-2">
+                    <i class="bi bi-shield-lock-fill"></i>
+                </div>
+                <span>CampusFix Admin</span>
             </a>
+
             <div class="d-flex">
-                <button class="btn btn-light btn-sm rounded-pill px-4 fw-medium text-primary" id="btnLogout">
+                <button class="btn btn-nav-logout" id="btnLogout">
                     <i class="bi bi-box-arrow-right me-1"></i> Keluar
                 </button>
             </div>
@@ -66,106 +286,284 @@
     </nav>
 
     <!-- Konten Dashboard -->
-    <div class="container-fluid px-4 mb-5">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h4 class="fw-bold text-dark mb-0">Kelola Laporan Masuk</h4>
-            
-            <!-- Filter Status -->
-            <div class="d-flex align-items-center">
-                <label class="me-2 fw-medium text-muted small">Filter Status:</label>
-                <select class="form-select form-select-sm border-0 shadow-sm rounded-pill px-3" id="filterStatus" style="width: auto;">
-                    <option value="semua">Semua Laporan</option>
-                    <option value="baru">Baru</option>
-                    <option value="accepted">Diproses</option>
-                    <option value="completed">Selesai</option>
-                    <option value="rejected">Ditolak</option>
-                </select>
-            </div>
+    <div class="container-fluid px-4 mt-4 mb-5">
+        <div class="mysuka-subnav justify-content-between align-items-center mb-3">
+            <a id="subnavDashboard" href="dashboard.html" class="btn btn-sm btn-outline-success" style="border-radius: var(--ds-radius-md); font-weight: 600;">
+                <i class="bi bi-grid me-1"></i> Dashboard CampusFix
+            </a>
+            <a href="https://mysuka.web.id/dashboard" class="btn btn-sm btn-outline-success" style="border-radius: var(--ds-radius-md); font-weight: 600;">
+                Kembali ke My-SUKA
+            </a>
         </div>
 
-        <!-- Tabel Laporan -->
-        <div class="card card-custom overflow-hidden">
-            <div class="card-body p-0 table-responsive">
-                <table class="table table-hover table-custom mb-0" id="tabelLaporan">
-                    <thead>
-                        <tr>
-                            <th class="px-4 py-3">Tanggal</th>
-                            <th class="py-3">Kategori</th>
-                            <th class="py-3">Lokasi</th>
-                            <th class="py-3">Status</th>
-                            <th class="px-4 py-3 text-end">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbodyLaporan">
-                        <!-- Tampilan Loading -->
-                        <tr id="loadingRow">
-                            <td colspan="5" class="text-center py-5 text-muted">
-                                <div class="spinner-border spinner-border-sm text-primary mb-2" role="status"></div>
-                                <br>Memuat data laporan...
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+        <!-- BAGIAN 1: STATISTIK KERUSAKAN BULANAN -->
+        <section class="mb-5">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                <div>
+                    <h1 class="fw-bold mb-1" style="font-size: 28px; color: var(--ds-text-main);">Statistik Laporan Fasilitas</h1>
+                    <p class="mb-0" style="font-size: 14px; color: var(--ds-text-muted);" id="statsPeriodeLabel">Memuat ringkasan periode berjalan (WIB)...</p>
+                </div>
                 
-                <!-- Data Kosong -->
-                <div id="dataKosongRow" class="text-center py-5 d-none">
-                    <i class="bi bi-inbox fs-2 text-muted mb-2 d-block"></i>
-                    <p class="text-muted mb-0">Tidak ada laporan yang ditemukan.</p>
+                <!-- Pemilih Bulan -->
+                <div class="d-flex align-items-center gap-2">
+                    <label for="filterBulanStats" class="fw-semibold mb-0" style="font-size: 13px; color: var(--ds-text-muted);">Periode Bulan:</label>
+                    <input type="month" class="form-control filter-select-ds" id="filterBulanStats" style="width: auto;">
                 </div>
             </div>
-        </div>
+
+            <!-- Alert Error Statistik -->
+            <div id="statsAlertError" class="alert d-none py-2 px-3 mb-3" style="background-color: #FDECEA; color: var(--ds-status-reject); border: 1px solid #F5C2BE; border-radius: var(--ds-radius-md); font-size: 13px;"></div>
+
+            <!-- Kartu Ringkasan -->
+            <div class="row g-3 mb-4" id="statsCardsRow">
+                <!-- Total Properti Rusak -->
+                <div class="col-md-4 stats-main-col">
+                    <div class="card stat-card stat-card-highlight h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div class="d-flex align-items-center justify-content-between mb-3">
+                                <span style="font-size: 14px; font-weight: 600; opacity: 0.92;">Properti Rusak Diterima</span>
+                                <span class="stat-icon-box" style="background-color: rgba(255,255,255,0.14); color: #FFFFFF;">
+                                    <i class="bi bi-tools"></i>
+                                </span>
+                            </div>
+                            <div>
+                                <h2 class="fw-bold mb-2" style="font-size: 32px;" id="statBrokenCount">-</h2>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span id="statTrendBadge" class="trend-pill" style="background-color: rgba(255,255,255,0.16); color: #FFFFFF;">-</span>
+                                    <span style="font-size: 12px; opacity: 0.85;" id="statPrevMonthText">vs bulan lalu</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sedang Diproses -->
+                <div class="col-sm-6 col-md-4 stats-main-col">
+                    <div class="card stat-card h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div class="d-flex align-items-center justify-content-between mb-3">
+                                <span style="font-size: 14px; font-weight: 600; color: var(--ds-text-muted);">Sedang Diproses</span>
+                                <span class="stat-icon-box" style="background-color: #E8F0FA; color: var(--ds-status-process);">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </span>
+                            </div>
+                            <div>
+                                <h2 class="fw-bold mb-2" style="font-size: 32px; color: var(--ds-status-process);" id="statInProgressCount">-</h2>
+                                <span style="font-size: 12px; color: var(--ds-text-muted);">Laporan diterima & dalam penanganan</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selesai Diperbaiki -->
+                <div class="col-sm-6 col-md-4 stats-main-col">
+                    <div class="card stat-card h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div class="d-flex align-items-center justify-content-between mb-3">
+                                <span style="font-size: 14px; font-weight: 600; color: var(--ds-text-muted);">Selesai Diperbaiki</span>
+                                <span class="stat-icon-box" style="background-color: var(--ds-primary-soft); color: var(--ds-status-done);">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                </span>
+                            </div>
+                            <div>
+                                <h2 class="fw-bold mb-2" style="font-size: 32px; color: var(--ds-status-done);" id="statCompletedCount">-</h2>
+                                <span style="font-size: 12px; color: var(--ds-text-muted);">Perbaikan fasilitas tuntas bulan ini</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Akurasi Prediksi AI (Tampil hanya jika ai_match != null) -->
+                <div class="col-sm-6 col-md-3 d-none" id="cardAiAccuracyCol">
+                    <div class="card stat-card h-100">
+                        <div class="card-body p-4 d-flex flex-column justify-content-between">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span style="font-size: 14px; font-weight: 600; color: var(--ds-text-muted);">Kecocokan AI</span>
+                                <span class="stat-icon-box" style="background-color: var(--ds-primary-soft); color: var(--ds-primary);">
+                                    <i class="bi bi-robot"></i>
+                                </span>
+                            </div>
+                            <div>
+                                <h2 class="fw-bold mb-1" style="font-size: 30px; color: var(--ds-primary);" id="statAiPercent">-</h2>
+                                <p class="fw-semibold mb-1" style="font-size: 12px; color: var(--ds-text-main);" id="statAiDetail">-</p>
+                                <p class="mb-0" style="font-size: 12px; color: var(--ds-text-muted); line-height: 1.35;">
+                                    Catatan: Kategori "Lainnya" dihitung tidak cocok karena AI hanya mengenali 4 kategori utama.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafik Kategori & Tren Harian -->
+            <div class="row g-3">
+                <div class="col-lg-5">
+                    <div class="card card-custom h-100">
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div>
+                                    <h3 class="fw-bold mb-0" style="font-size: 18px; color: var(--ds-text-main);">Kerusakan per Kategori</h3>
+                                    <span style="font-size: 12px; color: var(--ds-text-muted);">Berdasarkan laporan yang diterima admin</span>
+                                </div>
+                            </div>
+                            <div id="emptyChartCategory" class="text-center py-5 d-none" style="color: var(--ds-text-muted); font-size: 14px;">
+                                <i class="bi bi-bar-chart fs-2 d-block mb-2"></i>
+                                Belum ada data
+                            </div>
+                            <div class="chart-wrapper" id="wrapperChartCategory">
+                                <canvas id="chartByCategory"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-7">
+                    <div class="card card-custom h-100">
+                        <div class="card-body p-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <div>
+                                    <h3 class="fw-bold mb-0" style="font-size: 18px; color: var(--ds-text-main);">Tren Laporan Harian</h3>
+                                    <span style="font-size: 12px; color: var(--ds-text-muted);">Jumlah laporan diterima per hari (WIB)</span>
+                                </div>
+                            </div>
+                            <div id="emptyChartTrend" class="text-center py-5 d-none" style="color: var(--ds-text-muted); font-size: 14px;">
+                                <i class="bi bi-graph-up fs-2 d-block mb-2"></i>
+                                Belum ada data
+                            </div>
+                            <div class="chart-wrapper" id="wrapperChartTrend">
+                                <canvas id="chartDailyTrend"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- BAGIAN 2: KELOLA LAPORAN MASUK -->
+        <section>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                <div>
+                    <h2 class="fw-bold mb-1" style="font-size: 24px; color: var(--ds-text-main);">Kelola Laporan Masuk</h2>
+                    <p class="mb-0" style="font-size: 14px; color: var(--ds-text-muted);">Verifikasi laporan fasilitas kampus dan perbarui progres perbaikannya.</p>
+                </div>
+                
+                <!-- Filter Status -->
+                <div class="d-flex align-items-center">
+                    <label class="me-2 fw-semibold" style="font-size: 13px; color: var(--ds-text-muted);">Filter Status:</label>
+                    <select class="form-select filter-select-ds" id="filterStatus" style="width: auto; padding-right: 2rem;">
+                        <option value="semua">Semua Laporan</option>
+                        <option value="pending">Baru</option>
+                        <option value="accepted">Diproses</option>
+                        <option value="completed">Selesai</option>
+                        <option value="rejected">Ditolak</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tabel Laporan -->
+            <div class="card card-custom overflow-hidden">
+                <div class="card-body p-0 table-responsive">
+                    <table class="table table-hover table-custom mb-0" id="tabelLaporan">
+                        <thead>
+                            <tr>
+                                <th class="px-4 py-3">Waktu Dilaporkan</th>
+                                <th class="py-3">Kategori</th>
+                                <th class="py-3">Lokasi</th>
+                                <th class="py-3">Status</th>
+                                <th class="px-4 py-3 text-end">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyLaporan">
+                            <!-- Tampilan Loading -->
+                            <tr id="loadingRow">
+                                <td colspan="5" class="text-center py-5" style="color: var(--ds-text-muted);">
+                                    <div class="spinner-border spinner-border-sm mb-2" style="color: var(--ds-primary);" role="status"></div>
+                                    <br>Memuat data laporan...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    
+                    <!-- Data Kosong -->
+                    <div id="dataKosongRow" class="text-center py-5 d-none">
+                        <i class="bi bi-inbox fs-2 mb-2 d-block" style="color: var(--ds-text-muted);"></i>
+                        <p class="mb-0" style="color: var(--ds-text-muted); font-size: 14px;">Tidak ada laporan yang ditemukan.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
     </div>
 
     <!-- Modal Detail & Proses Laporan -->
     <div class="modal fade" id="modalProsesLaporan" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content border-0 shadow" style="border-radius: 1rem;">
-                <div class="modal-header border-bottom-0 pb-0">
-                    <h5 class="modal-title fw-bold">Detail Laporan</h5>
+            <div class="modal-content" style="border-radius: var(--ds-radius-lg); border: 1px solid var(--ds-border); box-shadow: 0 16px 40px rgba(20, 38, 27, 0.14);">
+                <div class="modal-header border-bottom-0 pb-0 pt-4 px-4">
+                    <div class="d-flex align-items-center gap-2">
+                        <h3 class="modal-title fw-bold mb-0" style="font-size: 20px; color: var(--ds-text-main);">Detail Laporan</h3>
+                        <span id="modalStatusBadge" class="status-badge">-</span>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body p-4">
                     <div class="row">
                         <!-- Kolom Foto & Info -->
-                        <div class="col-md-6 mb-3 mb-md-0">
-                            <img src="" id="modalFotoLaporan" class="mb-3 border" alt="Foto Rusak">
-                            <div class="bg-light p-3 rounded-3">
-                                <p class="mb-1 small text-muted">Kategori</p>
-                                <h6 class="fw-bold text-dark mb-2" id="modalKategori">-</h6>
+                        <div class="col-md-6 mb-3 mb-md-0" id="kolomDetailLaporan">
+                            <img src="" id="modalFotoLaporan" class="mb-3 border" title="Klik untuk memperbesar foto" alt="Foto Rusak">
+                            <div class="p-3" style="background-color: var(--ds-bg-page); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md);">
+                                <p class="mb-1" style="font-size: 12px; color: var(--ds-text-muted);">Waktu Dilaporkan</p>
+                                <p class="fw-semibold mb-2" style="font-size: 13px; color: var(--ds-text-main);" id="modalWaktuLapor">-</p>
+
+                                <!-- Waktu Tindakan Admin -->
+                                <div id="modalWadahWaktuStatus" class="d-none">
+                                    <p class="mb-1" style="font-size: 12px; color: var(--ds-text-muted);" id="modalLabelWaktuStatus">Waktu Diproses</p>
+                                    <p class="fw-semibold mb-2" style="font-size: 13px; color: var(--ds-text-main);" id="modalWaktuStatus">-</p>
+                                </div>
+
+                                <p class="mb-1" style="font-size: 12px; color: var(--ds-text-muted);">Kategori</p>
+                                <h6 class="fw-bold mb-2" style="font-size: 15px; color: var(--ds-text-main);" id="modalKategori">-</h6>
                                 
-                                <p class="mb-1 small text-muted">Lokasi</p>
-                                <h6 class="fw-bold text-dark mb-2" id="modalLokasi">-</h6>
+                                <p class="mb-1" style="font-size: 12px; color: var(--ds-text-muted);">Lokasi</p>
+                                <h6 class="fw-bold mb-2" style="font-size: 15px; color: var(--ds-text-main);" id="modalLokasi">-</h6>
                                 
-                                <p class="mb-1 small text-muted">Deskripsi Kerusakan</p>
-                                <p class="mb-0 small text-dark" id="modalDeskripsi">-</p>
+                                <p class="mb-1" style="font-size: 12px; color: var(--ds-text-muted);">Deskripsi Kerusakan</p>
+                                <p class="mb-0" style="font-size: 14px; color: var(--ds-text-main);" id="modalDeskripsi">-</p>
+
+                                <!-- Alasan Penolakan -->
+                                <div id="modalWadahAlasanTolak" class="mt-3 pt-2 d-none" style="border-top: 1px solid var(--ds-border);">
+                                    <p class="mb-1 fw-semibold" style="font-size: 12px; color: var(--ds-status-reject);">
+                                        <i class="bi bi-exclamation-circle-fill me-1"></i> Alasan Penolakan
+                                    </p>
+                                    <p class="mb-0" style="font-size: 13px; color: var(--ds-text-main);" id="modalAlasanTolak">-</p>
+                                </div>
                             </div>
                         </div>
                         
-                        <!-- Kolom Aksi Admin -->
-                        <div class="col-md-6">
+                        <!-- Kolom Aksi Admin (otomatis tersembunyi jika Selesai / Ditolak) -->
+                        <div class="col-md-6" id="kolomAksiAdmin">
                             <form id="formProsesLaporan">
                                 <input type="hidden" id="modalReportId">
                                 
                                 <div class="mb-3">
-                                    <label class="form-label fw-bold text-primary">Tindakan Admin</label>
-                                    <select class="form-select bg-light" id="selectTindakan" required>
+                                    <label class="form-label fw-bold" style="font-size: 14px; color: var(--ds-primary);">Tindakan Admin</label>
+                                    <select class="form-select form-select-ds" id="selectTindakan" required>
                                         <option value="" disabled selected>-- Pilih Pembaruan Status --</option>
-                                        <!-- Opsi accepted, completed, rejected -->
                                         <option value="accepted">Terima & Proses Laporan</option>
                                         <option value="completed">Tandai Selesai Diperbaiki</option>
                                         <option value="rejected">Tolak Laporan</option>
                                     </select>
+                                    <div class="form-text mt-1" style="font-size: 12px; color: var(--ds-text-muted);" id="infoAlurStatus"></div>
                                 </div>
 
                                 <!-- Field Alasan Penolakan -->
                                 <div class="mb-4 d-none" id="wadahAlasanTolak">
-                                    <label class="form-label fw-bold text-danger">Alasan Penolakan</label>
-                                    <textarea class="form-control" id="inputAlasanTolak" rows="3" placeholder="Jelaskan mengapa laporan ini tidak valid..."></textarea>
+                                    <label class="form-label fw-bold" style="font-size: 13px; color: var(--ds-status-reject);">Alasan Penolakan</label>
+                                    <textarea class="form-control form-control-ds" id="inputAlasanTolak" rows="3" maxlength="1000" placeholder="Jelaskan mengapa laporan ini tidak valid..."></textarea>
                                 </div>
 
-                                <div id="alertProses" class="alert d-none py-2 small"></div>
+                                <div id="alertProses" class="alert d-none py-2" style="border-radius: var(--ds-radius-md); font-size: 13px;"></div>
 
-                                <button type="submit" class="btn btn-primary w-100 fw-bold rounded-pill mt-auto" id="btnSimpanStatus">
+                                <button type="submit" class="btn btn-ds-primary w-100 py-2 mt-auto" id="btnSimpanStatus">
                                     Simpan Perubahan
                                 </button>
                             </form>
@@ -176,7 +574,19 @@
         </div>
     </div>
 
+    <!-- Lightbox Preview Foto Penuh -->
+    <div id="lightboxFotoAdmin" class="d-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-75 align-items-center justify-content-center p-3" style="z-index: 1070; cursor: zoom-out;">
+        <button type="button" class="btn rounded-circle position-absolute top-0 end-0 m-4 d-flex align-items-center justify-content-center shadow" style="width: 40px; height: 40px; background-color: var(--ds-primary-dark); color: #FFFFFF;" aria-label="Close">
+            <i class="bi bi-x-lg"></i>
+        </button>
+        <img src="" id="imgLightboxAdmin" class="img-fluid shadow" style="max-height: 90vh; max-width: 90vw; object-fit: contain; border-radius: var(--ds-radius-lg);" alt="Preview Foto Penuh">
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="../js/session.js"></script>
     <script src="../js/admin.js"></script>
 </body>
 </html>

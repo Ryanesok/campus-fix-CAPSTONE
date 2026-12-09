@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' https: data: blob:; connect-src 'self' https: http://127.0.0.1:8000 http://localhost:8000;">
+    <link rel="icon" href="data:,">
+    <title>Dashboard - CampusFix</title>
+
+    <link rel="preload" href="/assets/design/v1/tokens.css" as="style">
+    <link rel="stylesheet" href="/assets/design/v1/tokens.css">
+    <script type="module" src="/assets/superapp-navbar.js" async></script>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --ds-primary: #155E38;
+            --ds-primary-dark: #0F4A2C;
+            --ds-primary-soft: #E4F1E8;
+            --ds-secondary-gold: #C59B27;
+            --ds-bg-page: #F8FAFC;
+            --ds-surface: #FFFFFF;
+            --ds-text-main: #14261B;
+            --ds-text-muted: #44574B;
+            --ds-border: #D5E2DA;
+            --ds-status-reject: #B3261E;
+            --ds-radius-sm: 6px;
+            --ds-radius-md: 10px;
+            --ds-radius-lg: 16px;
+        }
+        [data-theme="mysuka"] {
+            --ds-primary: var(--ms-color-primary, #155E38);
+            --ds-primary-dark: var(--ms-color-primary-dark, #0F4A2C);
+            --ds-primary-soft: var(--ms-color-primary-soft, #E4F1E8);
+            --ds-secondary-gold: var(--ms-color-secondary, #C59B27);
+            --ds-bg-page: var(--ms-color-background, #F8FAFC);
+            --ds-surface: var(--ms-color-surface, #FFFFFF);
+            --ds-text-main: var(--ms-color-text, #14261B);
+            --ds-text-muted: var(--ms-color-text-muted, #44574B);
+            --ds-border: var(--ms-color-border, #DCE7E0);
+            --ds-status-reject: var(--ms-color-danger, #B3261E);
+            --ds-radius-sm: var(--ms-radius-sm, 6px);
+            --ds-radius-md: var(--ms-radius-md, 10px);
+            --ds-radius-lg: var(--ms-radius-lg, 16px);
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--ds-bg-page);
+            color: var(--ds-text-main);
+            font-size: 14px;
+        }
+        [data-theme="mysuka"] body {
+            font-family: var(--ms-font, 'Plus Jakarta Sans', sans-serif);
+            background-color: var(--ms-color-background, #F8FAFC);
+            color: var(--ms-color-text, #14261B);
+            padding-top: var(--ms-navbar-height, 64px);
+        }
+        @media (max-width: 767.98px) {
+            [data-theme="mysuka"] body {
+                padding-top: var(--ms-navbar-height, 56px);
+            }
+        }
+        .navbar-campusfix {
+            background-color: var(--ds-primary-dark);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .brand-avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.12);
+            border: 2px solid var(--ds-secondary-gold);
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .card-custom {
+            background-color: var(--ds-surface);
+            border: 1px solid var(--ds-border);
+            border-radius: var(--ds-radius-lg);
+            box-shadow: 0 8px 24px rgba(20, 38, 27, 0.04);
+        }
+        .profile-avatar {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--ds-primary);
+            background-color: var(--ds-primary-soft);
+        }
+        .btn-ds-primary {
+            background-color: var(--ds-primary);
+            border-color: var(--ds-primary);
+            color: var(--ms-color-text-on-primary, #FFFFFF);
+            border-radius: var(--ds-radius-md);
+            font-weight: 600;
+        }
+        .btn-ds-primary:hover {
+            background-color: var(--ds-primary-dark);
+            border-color: var(--ds-primary-dark);
+            color: var(--ms-color-text-on-primary, #FFFFFF);
+        }
+    </style>
+</head>
+<body>
+    <superapp-navbar id="superappNavbar" class="d-none" auth-source="mysuka" active-app="campusfix"></superapp-navbar>
+
+    <nav id="nativeNavbar" class="navbar navbar-expand-lg navbar-campusfix mb-4 py-3">
+        <div class="container">
+            <span class="navbar-brand fw-bold text-white d-flex align-items-center mb-0">
+                <div class="brand-avatar me-2">
+                    <i class="bi bi-tools"></i>
+                </div>
+                <span>CampusFix</span>
+            </span>
+            <div class="d-flex align-items-center gap-2" id="navActions"></div>
+        </div>
+    </nav>
+
+    <div class="container mt-4 mb-5" style="max-width: 760px;">
+        <div id="idleWarningBanner" class="alert alert-warning d-none mb-3" role="alert">
+            Sesi Anda akan segera berakhir karena tidak ada aktivitas. Anda akan diarahkan ke halaman login.
+        </div>
+
+        <div class="card card-custom mb-4">
+            <div class="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <img id="profilePhoto" src="https://placehold.co/128x128?text=User" alt="Foto Profil" class="profile-avatar">
+                    <div>
+                        <h1 class="fw-bold mb-1" style="font-size: 20px;" id="profileName">Memuat profil...</h1>
+                        <div class="text-muted" style="font-size: 13px;" id="profileMeta">-</div>
+                        <span class="badge bg-success-subtle text-success-emphasis mt-1" id="profileRole">-</span>
+                    </div>
+                </div>
+                <div id="portalActionContainer"></div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="card card-custom h-100">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <h2 class="fw-bold mb-2" style="font-size: 17px;">
+                            <i class="bi bi-plus-circle me-2 text-success"></i>Buat Laporan Baru
+                        </h2>
+                        <p class="text-muted mb-4">Unggah foto kerusakan fasilitas kampus untuk klasifikasi AI dan pelaporan.</p>
+                        <a id="linkBuatLaporan" href="../index.html" class="btn btn-ds-primary mt-auto">Buat Laporan</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card card-custom h-100">
+                    <div class="card-body p-4 d-flex flex-column">
+                        <h2 class="fw-bold mb-2" style="font-size: 17px;">
+                            <i class="bi bi-clock-history me-2 text-success"></i>Riwayat Laporan
+                        </h2>
+                        <p class="text-muted mb-4">Pantau status penanganan dan catatan admin untuk laporan Anda.</p>
+                        <a id="linkRiwayat" href="riwayat.html" class="btn btn-outline-success mt-auto" style="border-radius: var(--ds-radius-md); font-weight: 600;">Lihat Riwayat</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 d-none" id="adminCardCol">
+                <div class="card card-custom">
+                    <div class="card-body p-4 d-flex align-items-center justify-content-between flex-wrap gap-3">
+                        <div>
+                            <h2 class="fw-bold mb-1" style="font-size: 17px;">
+                                <i class="bi bi-shield-check me-2 text-success"></i>Dashboard Admin
+                            </h2>
+                            <p class="text-muted mb-0">Kelola status laporan kerusakan dan lihat statistik bulanan.</p>
+                        </div>
+                        <a id="linkAdmin" href="admin.html" class="btn btn-ds-primary">Buka Dashboard Admin</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="../js/config.js"></script>
+    <script src="js/config.js"></script>
+    <script src="../js/common.js"></script>
+    <script src="js/common.js"></script>
+    <script src="../js/session.js"></script>
+    <script src="js/session.js"></script>
+    <script src="../js/dashboard.js"></script>
+    <script src="js/dashboard.js"></script>
+</body>
+</html>
