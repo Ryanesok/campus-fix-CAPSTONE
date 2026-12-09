@@ -1,4 +1,3 @@
-// frontend/js/common.js
 (function () {
     if (window.CampusFixCommon) {
         return;
@@ -15,6 +14,35 @@
     function escapeHtml(value) {
         if (value === null || value === undefined) return "";
         return String(value).replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+    }
+
+    function applyContextTheme(authSource) {
+        const isMysuka = authSource === "mysuka";
+        if (typeof document !== "undefined" && document.documentElement) {
+            if (isMysuka) {
+                document.documentElement.setAttribute("data-theme", "mysuka");
+            } else {
+                document.documentElement.removeAttribute("data-theme");
+            }
+        }
+        if (typeof document !== "undefined" && typeof document.getElementById === "function") {
+            const superNavbar = document.getElementById("superappNavbar");
+            const nativeNavbar = document.getElementById("nativeNavbar");
+            if (superNavbar && superNavbar.classList) {
+                if (isMysuka) {
+                    superNavbar.classList.remove("d-none");
+                } else {
+                    superNavbar.classList.add("d-none");
+                }
+            }
+            if (nativeNavbar && nativeNavbar.classList) {
+                if (isMysuka) {
+                    nativeNavbar.classList.add("d-none");
+                } else {
+                    nativeNavbar.classList.remove("d-none");
+                }
+            }
+        }
     }
 
     function getApiBaseUrl() {
@@ -150,8 +178,21 @@
         return fetch(url, opts);
     }
 
+    // Sinkronisasi awal sebelum fetch /api/auth/me untuk mencegah FOUC pada sesi My-SUKA
+    try {
+        const hintedSource = typeof localStorage !== "undefined"
+            ? localStorage.getItem("campusfix_auth_source")
+            : null;
+        if (hintedSource === "mysuka") {
+            applyContextTheme("mysuka");
+        }
+    } catch {
+        // ignore storage access errors
+    }
+
     window.CampusFixCommon = {
         escapeHtml,
+        applyContextTheme,
         getApiBaseUrl,
         buildSsoStartUrl,
         resolveSafePhotoUrl,
