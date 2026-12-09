@@ -1,4 +1,3 @@
-// frontend/js/dashboard.js
 (function () {
     if (window.__campusfixDashboardInitialized) {
         return;
@@ -28,7 +27,7 @@
     }
 
     document.addEventListener("DOMContentLoaded", async () => {
-        const { getApiBaseUrl, appUrl, resolveSafePhotoUrl } = window.CampusFixCommon;
+        const { getApiBaseUrl, appUrl, resolveSafePhotoUrl, applyContextTheme } = window.CampusFixCommon;
         const { fetchCurrentSession, isRedirecting, scheduleIdleWarning } = window.CampusFixSession;
 
         const apiBaseUrl = getApiBaseUrl();
@@ -42,6 +41,9 @@
         }
 
         const authSource = me.auth_source || localStorage.getItem("campusfix_auth_source") || "local";
+        if (typeof applyContextTheme === "function") {
+            applyContextTheme(authSource);
+        }
         if (me.session) {
             scheduleIdleWarning(me.session, authSource);
         }

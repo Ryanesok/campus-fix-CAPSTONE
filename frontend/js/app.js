@@ -1,4 +1,4 @@
-const { appUrl } = window.CampusFixCommon;
+const { appUrl, applyContextTheme } = window.CampusFixCommon;
 const { apiFetch, fetchCurrentSession, forceLogoutExpired, isRedirecting, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
 
 // Base URL Backend API (ambil dari js/config.js)
@@ -31,9 +31,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     const authSource = me.auth_source || "local";
+    if (typeof applyContextTheme === "function") {
+        applyContextTheme(authSource);
+    }
     if (me.session) {
         scheduleIdleWarning(me.session, authSource);
     }
+
+    const subnavDashboard = document.getElementById("subnavDashboard");
+    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
+    const subnavRiwayat = document.getElementById("subnavRiwayat");
+    if (subnavRiwayat) subnavRiwayat.href = appUrl("pages/riwayat.html");
 
     // Helper untuk menangani sesi habis (401)
     function handleUnauthorized() {

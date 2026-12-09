@@ -411,3 +411,58 @@ test("appUrl resolves page paths cleanly under /campusfix/dashboard", () => {
     assert.equal(window.CampusFixCommon.appUrl("pages/admin.html"), "/campusfix/pages/admin.html");
     assert.equal(window.CampusFixCommon.appUrl("pages/login.html"), "/campusfix/pages/login.html");
 });
+
+test("context-aware theming activates data-theme=mysuka only for mysuka sessions and resets on local", async () => {
+    const attrs = {};
+    const superClasses = new Set(["d-none"]);
+    const nativeClasses = new Set();
+    const elements = {
+        superappNavbar: { classList: { add: (c) => superClasses.add(c), remove: (c) => superClasses.delete(c) } },
+        nativeNavbar: { classList: { add: (c) => nativeClasses.add(c), remove: (c) => nativeClasses.delete(c) } },
+    };
+    const storage = {};
+    const window = {
+        CAMPUSFIX_CONFIG: { API_BASE_URL: "https://api.test" },
+        location: { href: "", pathname: "/campusfix/dashboard" },
+    };
+    const document = {
+        body: null,
+        cookie: "",
+        documentElement: {
+            setAttribute: (k, v) => { attrs[k] = v; },
+            removeAttribute: (k) => { delete attrs[k]; },
+        },
+        getElementById: (id) => elements[id] || null,
+    };
+    const context = vm.createContext({
+        window,
+        document,
+        URL,
+        Headers,
+        console,
+        localStorage: {
+            getItem: (k) => storage[k] || null,
+            setItem: (k, v) => { storage[k] = v; },
+            removeItem: (k) => { delete storage[k]; },
+        },
+        fetch: async () => ({
+            ok: true,
+            status: 200,
+            json: async () => ({ auth_source: "mysuka", role: "reporter" }),
+        }),
+    });
+
+    vm.runInContext(fs.readFileSync(path.join(frontendRoot, "js", "common.js"), "utf8"), context);
+    vm.runInContext(fs.readFileSync(path.join(frontendRoot, "js", "session.js"), "utf8"), context);
+
+    const me = await window.CampusFixSession.fetchCurrentSession("https://api.test");
+    assert.equal(me.auth_source, "mysuka");
+    assert.equal(attrs["data-theme"], "mysuka");
+    assert.equal(superClasses.has("d-none"), false);
+    assert.equal(nativeClasses.has("d-none"), true);
+
+    window.CampusFixSession.clearAuthSession();
+    assert.equal(attrs["data-theme"], undefined);
+    assert.equal(superClasses.has("d-none"), true);
+    assert.equal(nativeClasses.has("d-none"), false);
+});
