@@ -1,5 +1,5 @@
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { escapeHtml, resolveSafePhotoUrl, appUrl } = window.CampusFixCommon;
+const { escapeHtml, resolveSafePhotoUrl, appUrl, applyContextTheme } = window.CampusFixCommon;
 const { apiFetch, fetchCurrentSession, forceLogoutExpired, isRedirecting, scheduleIdleWarning } = window.CampusFixSession;
 
 let currentAuthSource = "local";
@@ -17,9 +17,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     currentAuthSource = me.auth_source || "local";
+    if (typeof applyContextTheme === "function") {
+        applyContextTheme(currentAuthSource);
+    }
     if (me.session) {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
+
+    const subnavDashboard = document.getElementById("subnavDashboard");
+    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
+    const subnavLaporanBaru = document.getElementById("subnavLaporanBaru");
+    if (subnavLaporanBaru) subnavLaporanBaru.href = appUrl("index.html");
 
     ambilRiwayatLaporan();
 });
@@ -57,7 +65,7 @@ function formatWaktuLengkap(isoString) {
     return `${tanggal}, ${waktu} WIB`;
 }
 
-// Palet Warna Status sesuai Panduan Design System SuperApp
+// Palet Warna Status sesuai Panduan Design System SuperApp & token --ms-*
 function getStatusMeta(rawStatus) {
     const statusLower = rawStatus ? rawStatus.toLowerCase() : "pending";
 
@@ -65,7 +73,7 @@ function getStatusMeta(rawStatus) {
         return {
             key: "pending",
             group: "proses",
-            badgeStyle: "background-color: #5E6E63; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-new, #5E6E63); color: #FFFFFF;",
             iconClass: "bi-circle-fill",
             label: "Baru"
         };
@@ -74,7 +82,7 @@ function getStatusMeta(rawStatus) {
         return {
             key: "accepted",
             group: "proses",
-            badgeStyle: "background-color: #1C5DA8; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-process, #1C5DA8); color: #FFFFFF;",
             iconClass: "bi-arrow-repeat",
             label: "Diproses"
         };
@@ -83,7 +91,7 @@ function getStatusMeta(rawStatus) {
         return {
             key: "completed",
             group: "selesai",
-            badgeStyle: "background-color: #1B7A43; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-done, #1B7A43); color: #FFFFFF;",
             iconClass: "bi-check-circle-fill",
             label: "Selesai"
         };
@@ -92,7 +100,7 @@ function getStatusMeta(rawStatus) {
         return {
             key: "rejected",
             group: "ditolak",
-            badgeStyle: "background-color: #B3261E; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-reject, #B3261E); color: #FFFFFF;",
             iconClass: "bi-x-circle-fill",
             label: "Ditolak"
         };
@@ -101,7 +109,7 @@ function getStatusMeta(rawStatus) {
     return {
         key: statusLower,
         group: "proses",
-        badgeStyle: "background-color: #5E6E63; color: #FFFFFF;",
+        badgeStyle: "background-color: var(--ds-status-new, #5E6E63); color: #FFFFFF;",
         iconClass: "bi-circle-fill",
         label: rawStatus || "Baru"
     };
@@ -116,7 +124,6 @@ async function ambilRiwayatLaporan() {
     const loadingData = document.getElementById("loadingData");
     const dataKosong = document.getElementById("dataKosong");
     const dashboardContent = document.getElementById("dashboardContent");
-    const token = localStorage.getItem("campusfix_token");
 
     const statTotal = document.getElementById("statTotal");
     const statProses = document.getElementById("statProses");
@@ -188,7 +195,7 @@ async function ambilRiwayatLaporan() {
         loadingData.textContent = "";
         const errBox = document.createElement("div");
         errBox.className = "alert py-4 text-center";
-        errBox.style.cssText = "background-color: #FDECEA; color: #B3261E; border-radius: 16px; border: 1px solid #F5C2BE; font-size: 14px;";
+        errBox.style.cssText = "background-color: #FDECEA; color: var(--ds-status-reject, #B3261E); border-radius: 16px; border: 1px solid #F5C2BE; font-size: 14px;";
         const icon = document.createElement("i");
         icon.className = "bi bi-exclamation-triangle fs-3 d-block mb-2";
         errBox.appendChild(icon);
@@ -206,17 +213,17 @@ function buatCardLaporan(report, meta) {
     let infoWaktuStatusHtml = "";
     if (meta.key === "accepted") {
         infoWaktuStatusHtml = `
-            <span style="font-size: 12px; color: #1C5DA8; font-weight: 600;">
+            <span style="font-size: 12px; color: var(--ds-status-process, #1C5DA8); font-weight: 600;">
                 <i class="bi bi-arrow-repeat me-1"></i> Diterima & Diproses: ${waktuUpdate}
             </span>`;
     } else if (meta.key === "completed") {
         infoWaktuStatusHtml = `
-            <span style="font-size: 12px; color: #1B7A43; font-weight: 600;">
+            <span style="font-size: 12px; color: var(--ds-status-done, #1B7A43); font-weight: 600;">
                 <i class="bi bi-check-circle-fill me-1"></i> Selesai: ${waktuUpdate}
             </span>`;
     } else if (meta.key === "rejected") {
         infoWaktuStatusHtml = `
-            <span style="font-size: 12px; color: #B3261E; font-weight: 600;">
+            <span style="font-size: 12px; color: var(--ds-status-reject, #B3261E); font-weight: 600;">
                 <i class="bi bi-x-circle-fill me-1"></i> Ditolak: ${waktuUpdate}
             </span>`;
     }
@@ -230,24 +237,24 @@ function buatCardLaporan(report, meta) {
                 <div class="col-md-9 d-flex flex-column justify-content-center">
                     <div class="card-body p-4">
                         <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                            <h3 class="card-title fw-bold mb-0" style="font-size: 18px; color: #14261B;">${escapeHtml(kategori)}</h3>
+                            <h3 class="card-title fw-bold mb-0" style="font-size: 18px; color: var(--ds-text-main, #14261B);">${escapeHtml(kategori)}</h3>
                             <span class="status-badge" style="${meta.badgeStyle}">
                                 <i class="bi ${meta.iconClass}"></i> ${escapeHtml(meta.label)}
                             </span>
                         </div>
-                        <p class="fw-semibold mb-2" style="font-size: 13px; color: #155E38;">
+                        <p class="fw-semibold mb-2" style="font-size: 13px; color: var(--ds-primary, #155E38);">
                             <i class="bi bi-geo-alt-fill me-1"></i> ${escapeHtml(report.location || "-")}
                         </p>
-                        <p class="card-text mb-3" style="font-size: 14px; color: #44574B;">
+                        <p class="card-text mb-3" style="font-size: 14px; color: var(--ds-text-muted, #44574B);">
                             ${escapeHtml(report.description || "-")}
                         </p>
-                        <div class="d-flex flex-column gap-1 mt-auto pt-3" style="border-top: 1px solid #D5E2DA;">
-                            <span style="font-size: 12px; color: #44574B;">
+                        <div class="d-flex flex-column gap-1 mt-auto pt-3" style="border-top: 1px solid var(--ds-border, #D5E2DA);">
+                            <span style="font-size: 12px; color: var(--ds-text-muted, #44574B);">
                                 <i class="bi bi-clock-history me-1"></i> Dilaporkan: ${escapeHtml(waktuDilaporkan)}
                             </span>
                             ${infoWaktuStatusHtml}
                             ${report.admin_note ? `
-                            <span class="mt-1" style="font-size: 12px; color: #B3261E; font-weight: 600;" title="Alasan Penolakan/Catatan Admin">
+                            <span class="mt-1" style="font-size: 12px; color: var(--ds-status-reject, #B3261E); font-weight: 600;" title="Alasan Penolakan/Catatan Admin">
                                 <i class="bi bi-exclamation-circle-fill me-1"></i> Alasan Penolakan: ${escapeHtml(report.admin_note)}
                             </span>` : ""}
                         </div>

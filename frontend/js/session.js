@@ -1,4 +1,3 @@
-// frontend/js/session.js
 (function () {
     if (window.CampusFixSession) {
         return;
@@ -12,11 +11,18 @@
     let activeAuthSource = localStorage.getItem("campusfix_auth_source") || "local";
     let redirecting = false;
 
+    function syncTheme(authSource) {
+        if (window.CampusFixCommon && typeof window.CampusFixCommon.applyContextTheme === "function") {
+            window.CampusFixCommon.applyContextTheme(authSource);
+        }
+    }
+
     function clearAuthSession() {
         localStorage.removeItem("campusfix_token");
         localStorage.removeItem("campusfix_role");
         localStorage.removeItem("campusfix_token_exp");
         localStorage.removeItem("campusfix_auth_source");
+        syncTheme("local");
     }
 
     function loginUrl(query = "") {
@@ -57,11 +63,15 @@
                 method: "GET",
             });
             if (!resp.ok) {
+                if (resp.status === 401) {
+                    clearAuthSession();
+                }
                 return null;
             }
             const me = await resp.json();
             activeAuthSource = me.auth_source || "local";
             localStorage.setItem("campusfix_auth_source", activeAuthSource);
+            syncTheme(activeAuthSource);
             return me;
         } catch {
             return null;
@@ -143,6 +153,7 @@
     function scheduleIdleWarning(sessionInfo, authSource = "local") {
         activeAuthSource = authSource;
         localStorage.setItem("campusfix_auth_source", activeAuthSource);
+        syncTheme(activeAuthSource);
         if (idleTimerId) clearTimeout(idleTimerId);
         if (expireTimerId) clearTimeout(expireTimerId);
         if (!sessionInfo || !sessionInfo.expires_at) return;

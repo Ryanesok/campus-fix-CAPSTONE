@@ -1,7 +1,12 @@
-// frontend/js/login.js
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { appUrl, apiFetch, buildSsoStartUrl } = window.CampusFixCommon;
+const { appUrl, apiFetch, buildSsoStartUrl, applyContextTheme } = window.CampusFixCommon;
 const { clearAuthSession, fetchCurrentSession } = window.CampusFixSession;
+
+function resetThemeToLocal() {
+    if (typeof applyContextTheme === "function") {
+        applyContextTheme("local");
+    }
+}
 
 function resolveSsoStartUrl(apiBaseUrl) {
     if (typeof buildSsoStartUrl === "function") {
@@ -36,11 +41,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("expired") === "1") {
         clearAuthSession();
+        resetThemeToLocal();
         window.history.replaceState({}, document.title, window.location.pathname);
         loginAlert.className = "alert alert-ds alert-warning py-2 text-center";
         loginAlert.textContent = "Sesi login Anda telah berakhir karena tidak aktif terlalu lama. Silakan masuk kembali.";
         loginAlert.classList.remove("d-none");
     } else if (params.get("kembali") === "1") {
+        resetThemeToLocal();
         params.delete("kembali");
         const query = params.toString();
         const cleanUrl = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
@@ -52,6 +59,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             window.location.href = appUrl(target);
             return;
         }
+        resetThemeToLocal();
     }
 
     if (formLogin) {
@@ -80,6 +88,8 @@ document.addEventListener("DOMContentLoaded", async () => {
                     if (data.token) {
                         localStorage.setItem("campusfix_token", data.token);
                     }
+                    localStorage.setItem("campusfix_auth_source", "local");
+                    resetThemeToLocal();
 
                     loginAlert.className = "alert alert-ds alert-success py-2 text-center";
                     loginAlert.textContent = "Login berhasil! Mengalihkan...";

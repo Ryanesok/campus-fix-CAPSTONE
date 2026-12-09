@@ -1,5 +1,5 @@
 const API_BASE_URL = window.CampusFixCommon.getApiBaseUrl();
-const { escapeHtml, resolveSafePhotoUrl, appUrl } = window.CampusFixCommon;
+const { escapeHtml, resolveSafePhotoUrl, appUrl, applyContextTheme } = window.CampusFixCommon;
 const { apiFetch, fetchCurrentSession, forceLogoutExpired, isRedirecting, logoutAndRedirect, scheduleIdleWarning } = window.CampusFixSession;
 
 let currentAuthSource = "local";
@@ -7,6 +7,14 @@ let currentAuthSource = "local";
 let semuaDataLaporan = [];
 let chartCategoryInstance = null;
 let chartTrendInstance = null;
+
+function getThemeColor(varName, fallback) {
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function" && document.documentElement) {
+        const val = window.getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+        if (val) return val;
+    }
+    return fallback;
+}
 
 function bukaLightboxAdmin(src) {
     if (!src) return;
@@ -38,9 +46,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     currentAuthSource = me.auth_source || "local";
+    if (typeof applyContextTheme === "function") {
+        applyContextTheme(currentAuthSource);
+    }
     if (me.session) {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
+
+    const subnavDashboard = document.getElementById("subnavDashboard");
+    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
 
     ambilStatistikAdmin();
     ambilSemuaLaporan();
@@ -245,10 +259,10 @@ function renderStatistikAdmin(data) {
         const numPct = Number(changePercent);
         if (numPct > 0) {
             trendBadge.innerHTML = `<i class="bi bi-arrow-up-short"></i> +${numPct.toFixed(1)}%`;
-            trendBadge.setAttribute("style", "background-color: #FEF3E7; color: #A8540A;");
+            trendBadge.setAttribute("style", "background-color: #FEF3E7; color: var(--ds-status-warning, #A8540A);");
         } else if (numPct < 0) {
             trendBadge.innerHTML = `<i class="bi bi-arrow-down-short"></i> ${numPct.toFixed(1)}%`;
-            trendBadge.setAttribute("style", "background-color: #E4F1E8; color: #155E38;");
+            trendBadge.setAttribute("style", "background-color: var(--ds-primary-soft, #E4F1E8); color: var(--ds-primary, #155E38);");
         } else {
             trendBadge.innerHTML = `<i class="bi bi-dash"></i> 0%`;
             trendBadge.setAttribute("style", "background-color: rgba(255,255,255,0.16); color: #FFFFFF;");
@@ -304,6 +318,12 @@ function renderChartKategori(byCategory) {
     emptyEl.classList.add("d-none");
     wrapperEl.classList.remove("d-none");
 
+    const primaryColor = getThemeColor("--ds-primary", "#155E38");
+    const infoColor = getThemeColor("--ds-status-process", "#1C5DA8");
+    const secondaryColor = getThemeColor("--ds-secondary-gold", "#C59B27");
+    const primaryDarkColor = getThemeColor("--ds-primary-dark", "#0F4A2C");
+    const mutedColor = getThemeColor("--ds-text-muted", "#5E6E63");
+
     const labels = byCategory.map(item => formatLabelKategoriStats(item.category));
     const values = byCategory.map(item => Number(item.count || 0));
 
@@ -314,7 +334,7 @@ function renderChartKategori(byCategory) {
             datasets: [{
                 label: "Jumlah Kerusakan",
                 data: values,
-                backgroundColor: ["#155E38", "#1C5DA8", "#C59B27", "#0F4A2C", "#5E6E63"],
+                backgroundColor: [primaryColor, infoColor, secondaryColor, primaryDarkColor, mutedColor],
                 borderRadius: 8,
                 maxBarThickness: 42
             }]
@@ -334,7 +354,7 @@ function renderChartKategori(byCategory) {
                 x: {
                     grid: { display: false },
                     ticks: {
-                        color: "#14261B",
+                        color: getThemeColor("--ds-text-main", "#14261B"),
                         font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: "600" }
                     }
                 },
@@ -342,10 +362,10 @@ function renderChartKategori(byCategory) {
                     beginAtZero: true,
                     ticks: {
                         precision: 0,
-                        color: "#44574B",
+                        color: getThemeColor("--ds-text-muted", "#44574B"),
                         font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
                     },
-                    grid: { color: "#E4F1E8" }
+                    grid: { color: getThemeColor("--ds-primary-soft", "#E4F1E8") }
                 }
             }
         }
@@ -374,6 +394,7 @@ function renderChartTrenHarian(dailyTrend) {
     emptyEl.classList.add("d-none");
     wrapperEl.classList.remove("d-none");
 
+    const primaryColor = getThemeColor("--ds-primary", "#155E38");
     const labels = dailyTrend.map(item => formatTanggalYmdPendek(item.date));
     const values = dailyTrend.map(item => Number(item.count || 0));
 
@@ -384,12 +405,12 @@ function renderChartTrenHarian(dailyTrend) {
             datasets: [{
                 label: "Laporan Diterima",
                 data: values,
-                borderColor: "#155E38",
+                borderColor: primaryColor,
                 backgroundColor: "rgba(21, 94, 56, 0.12)",
                 borderWidth: 2.5,
                 fill: true,
                 tension: 0.3,
-                pointBackgroundColor: "#155E38",
+                pointBackgroundColor: primaryColor,
                 pointBorderColor: "#FFFFFF",
                 pointBorderWidth: 1.5,
                 pointRadius: 3.5,
@@ -414,7 +435,7 @@ function renderChartTrenHarian(dailyTrend) {
                         maxRotation: 0,
                         autoSkip: true,
                         maxTicksLimit: 10,
-                        color: "#44574B",
+                        color: getThemeColor("--ds-text-muted", "#44574B"),
                         font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
                     }
                 },
@@ -422,10 +443,10 @@ function renderChartTrenHarian(dailyTrend) {
                     beginAtZero: true,
                     ticks: {
                         precision: 0,
-                        color: "#44574B",
+                        color: getThemeColor("--ds-text-muted", "#44574B"),
                         font: { family: "'Plus Jakarta Sans', sans-serif", size: 12 }
                     },
-                    grid: { color: "#E4F1E8" }
+                    grid: { color: getThemeColor("--ds-primary-soft", "#E4F1E8") }
                 }
             }
         }
@@ -466,13 +487,13 @@ function formatWaktuAdmin(isoString) {
     };
 }
 
-// Palet Warna Status sesuai Panduan Design System SuperApp
+// Palet Warna Status sesuai Panduan Design System SuperApp & token --ms-*
 function getStatusMeta(rawStatus) {
     const statusLower = rawStatus ? rawStatus.toLowerCase() : "pending";
     if (statusLower === "pending" || statusLower === "baru") {
         return {
             key: "pending",
-            badgeStyle: "background-color: #5E6E63; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-new, #5E6E63); color: #FFFFFF;",
             iconClass: "bi-circle-fill",
             text: "Baru",
             isFinal: false
@@ -481,7 +502,7 @@ function getStatusMeta(rawStatus) {
     if (statusLower === "accepted") {
         return {
             key: "accepted",
-            badgeStyle: "background-color: #1C5DA8; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-process, #1C5DA8); color: #FFFFFF;",
             iconClass: "bi-arrow-repeat",
             text: "Diproses",
             isFinal: false
@@ -490,7 +511,7 @@ function getStatusMeta(rawStatus) {
     if (statusLower === "completed") {
         return {
             key: "completed",
-            badgeStyle: "background-color: #1B7A43; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-done, #1B7A43); color: #FFFFFF;",
             iconClass: "bi-check-circle-fill",
             text: "Selesai",
             isFinal: true
@@ -499,7 +520,7 @@ function getStatusMeta(rawStatus) {
     if (statusLower === "rejected") {
         return {
             key: "rejected",
-            badgeStyle: "background-color: #B3261E; color: #FFFFFF;",
+            badgeStyle: "background-color: var(--ds-status-reject, #B3261E); color: #FFFFFF;",
             iconClass: "bi-x-circle-fill",
             text: "Ditolak",
             isFinal: true
@@ -507,7 +528,7 @@ function getStatusMeta(rawStatus) {
     }
     return {
         key: statusLower,
-        badgeStyle: "background-color: #5E6E63; color: #FFFFFF;",
+        badgeStyle: "background-color: var(--ds-status-new, #5E6E63); color: #FFFFFF;",
         iconClass: "bi-circle-fill",
         text: rawStatus || "Baru",
         isFinal: false
@@ -526,8 +547,8 @@ async function ambilSemuaLaporan() {
     
     tbodyLaporan.innerHTML = `
         <tr id="loadingRow">
-            <td colspan="5" class="text-center py-5" style="color: #44574B;">
-                <div class="spinner-border spinner-border-sm mb-2" style="color: #155E38;" role="status"></div>
+            <td colspan="5" class="text-center py-5" style="color: var(--ds-text-muted, #44574B);">
+                <div class="spinner-border spinner-border-sm mb-2" style="color: var(--ds-primary, #155E38);" role="status"></div>
                 <br>Memuat data laporan...
             </td>
         </tr>
@@ -559,7 +580,7 @@ async function ambilSemuaLaporan() {
 
     } catch (error) {
         console.error("Error Fetching Admin Reports:", error);
-        tbodyLaporan.innerHTML = `<tr><td colspan="5" class="text-center py-4" style="color: #B3261E;">Terjadi kesalahan saat memuat data.</td></tr>`;
+        tbodyLaporan.innerHTML = `<tr><td colspan="5" class="text-center py-4" style="color: var(--ds-status-reject, #B3261E);">Terjadi kesalahan saat memuat data.</td></tr>`;
     }
 }
 
@@ -587,11 +608,11 @@ function renderTabel(dataArray) {
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td class="px-4">
-                <div class="fw-semibold" style="color: #14261B; font-size: 13px;">${escapeHtml(waktu.singkat)}</div>
-                <div style="color: #44574B; font-size: 12px;">${escapeHtml(waktu.jam)}</div>
+                <div class="fw-semibold" style="color: var(--ds-text-main, #14261B); font-size: 13px;">${escapeHtml(waktu.singkat)}</div>
+                <div style="color: var(--ds-text-muted, #44574B); font-size: 12px;">${escapeHtml(waktu.jam)}</div>
             </td>
-            <td class="fw-semibold" style="color: #14261B;">${escapeHtml(report.category || "-")}</td>
-            <td class="text-truncate" style="max-width: 220px; color: #44574B; font-size: 13px;">${escapeHtml(report.location || "-")}</td>
+            <td class="fw-semibold" style="color: var(--ds-text-main, #14261B);">${escapeHtml(report.category || "-")}</td>
+            <td class="text-truncate" style="max-width: 220px; color: var(--ds-text-muted, #44574B); font-size: 13px;">${escapeHtml(report.location || "-")}</td>
             <td>
                 <span class="status-badge" style="${statusMeta.badgeStyle}">
                     <i class="bi ${statusMeta.iconClass}"></i> ${escapeHtml(statusMeta.text)}
