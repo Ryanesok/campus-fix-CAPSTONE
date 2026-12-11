@@ -169,7 +169,7 @@
         [data-theme="mysuka"] .form-control-custom:focus,
         [data-theme="mysuka"] .form-select-custom:focus {
             border-color: var(--ms-color-focus, #1C5DA8);
-            box-shadow: 0 0 0 0.2rem rgba(28, 93, 168, 0.18);
+            box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--ms-color-focus, #1C5DA8) 18%, transparent);
         }
 
         #previewImage {
@@ -235,15 +235,18 @@
     <!-- Navbar -->
     <nav id="nativeNavbar" class="navbar navbar-expand-lg navbar-campusfix mb-4 py-3">
         <div class="container">
-            <a class="navbar-brand fw-bold text-white d-flex align-items-center mb-0" href="index.html">
+            <a id="navBrandIndex" class="navbar-brand fw-bold text-white d-flex align-items-center mb-0" href="pages/dashboard.html">
                 <div class="brand-avatar me-2">
                     <i class="bi bi-tools"></i>
                 </div>
                 <span>CampusFix</span>
             </a>
 
-            <div class="d-flex align-items-center gap-2">
-                <a href="pages/riwayat.html" class="btn btn-nav-outline">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a id="navDashboardIndex" href="pages/dashboard.html" class="btn btn-nav-outline">
+                    <i class="bi bi-grid me-1"></i> Dashboard
+                </a>
+                <a id="navRiwayatIndex" href="pages/riwayat.html" class="btn btn-nav-outline">
                     <i class="bi bi-clock-history me-1"></i> Riwayat
                 </a>
                 <button class="btn btn-nav-logout" id="btnLogoutUtama">

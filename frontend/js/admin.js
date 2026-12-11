@@ -53,6 +53,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
 
+    const navDashboardAdmin = document.getElementById("navDashboardAdmin");
+    if (navDashboardAdmin) {
+        navDashboardAdmin.href = appUrl("pages/dashboard.html");
+    }
+
     ambilStatistikAdmin();
     ambilSemuaLaporan();
 
@@ -477,7 +482,6 @@ function formatWaktuAdmin(isoString) {
     };
 }
 
-// Palet Warna Status sesuai Panduan Design System SuperApp & token --ms-*
 function getStatusMeta(rawStatus) {
     const statusLower = rawStatus ? rawStatus.toLowerCase() : "pending";
     if (statusLower === "pending" || statusLower === "baru") {

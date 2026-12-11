@@ -24,6 +24,18 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
 
+    const dashboardHref = appUrl("pages/dashboard.html");
+    const indexHref = appUrl("index.html");
+
+    const navBrandRiwayat = document.getElementById("navBrandRiwayat");
+    if (navBrandRiwayat) navBrandRiwayat.href = dashboardHref;
+    const navDashboardRiwayat = document.getElementById("navDashboardRiwayat");
+    if (navDashboardRiwayat) navDashboardRiwayat.href = dashboardHref;
+    const navLaporanBaru = document.getElementById("navLaporanBaru");
+    if (navLaporanBaru) navLaporanBaru.href = indexHref;
+    const emptyLaporanBaru = document.getElementById("emptyLaporanBaru");
+    if (emptyLaporanBaru) emptyLaporanBaru.href = indexHref;
+
     const navActions = document.getElementById("riwayatNavActions");
     if (navActions && currentAuthSource === "mysuka") {
         const portalLink = document.createElement("a");
@@ -69,7 +81,6 @@ function formatWaktuLengkap(isoString) {
     return `${tanggal}, ${waktu} WIB`;
 }
 
-// Palet Warna Status sesuai Panduan Design System SuperApp & token --ms-*
 function getStatusMeta(rawStatus) {
     const statusLower = rawStatus ? rawStatus.toLowerCase() : "pending";
 

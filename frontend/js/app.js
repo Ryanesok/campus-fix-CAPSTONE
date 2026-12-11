@@ -38,6 +38,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, authSource);
     }
 
+    const dashboardHref = appUrl("pages/dashboard.html");
+    const riwayatHref = appUrl("pages/riwayat.html");
+
+    const navBrandIndex = document.getElementById("navBrandIndex");
+    if (navBrandIndex) navBrandIndex.href = dashboardHref;
+    const navDashboardIndex = document.getElementById("navDashboardIndex");
+    if (navDashboardIndex) navDashboardIndex.href = dashboardHref;
+    const navRiwayatIndex = document.getElementById("navRiwayatIndex");
+    if (navRiwayatIndex) navRiwayatIndex.href = riwayatHref;
+
     // Helper untuk menangani sesi habis (401)
     function handleUnauthorized() {
         forceLogoutExpired(authSource);

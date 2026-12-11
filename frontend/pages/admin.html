@@ -67,6 +67,15 @@
             color: var(--ms-color-text, #14261B);
         }
 
+        .mysuka-only {
+            display: none;
+        }
+
+        [data-theme="mysuka"] .mysuka-only {
+            display: inline-flex;
+            align-items: center;
+        }
+
         /* Navbar */
         .navbar-campusfix {
             background-color: var(--ds-primary-dark);
@@ -83,6 +92,21 @@
             display: flex;
             align-items: center;
             justify-content: center;
+        }
+
+        .btn-nav-outline {
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #FFFFFF;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: var(--ds-radius-md);
+            font-size: 13px;
+            font-weight: 600;
+            padding: 0.45rem 0.95rem;
+        }
+
+        .btn-nav-outline:hover {
+            background-color: #FFFFFF;
+            color: var(--ds-primary-dark);
         }
 
         .btn-nav-logout {
@@ -238,7 +262,7 @@
         [data-theme="mysuka"] .form-control-ds:focus,
         [data-theme="mysuka"] .form-select-ds:focus {
             border-color: var(--ms-color-focus, #1C5DA8);
-            box-shadow: 0 0 0 0.2rem rgba(28, 93, 168, 0.18);
+            box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--ms-color-focus, #1C5DA8) 18%, transparent);
         }
 
         /* Foto di Modal */
@@ -270,7 +294,10 @@
                 <span>CampusFix Admin</span>
             </a>
 
-            <div class="d-flex">
+            <div class="d-flex flex-wrap align-items-center gap-2" id="adminNavActions">
+                <a id="navDashboardAdmin" href="dashboard.html" class="btn btn-nav-outline mysuka-only">
+                    <i class="bi bi-grid me-1"></i> Dashboard
+                </a>
                 <button class="btn btn-nav-logout" id="btnLogout">
                     <i class="bi bi-box-arrow-right me-1"></i> Keluar
                 </button>

@@ -468,4 +468,15 @@ test("context-aware theming activates data-theme=mysuka only for mysuka sessions
         assert.equal(html.includes('/assets/design/v1/tokens.css'), true, `${relHtml} must load tokens.css`);
         assert.equal(html.includes('id="nativeNavbar"'), true, `${relHtml} must keep nativeNavbar`);
     }
+
+    for (const relHtml of ["index.html", "pages/riwayat.html", "pages/admin.html"]) {
+        const html = fs.readFileSync(path.join(frontendRoot, relHtml), "utf8");
+        assert.equal(html.includes('href="dashboard.html"') || html.includes('href="pages/dashboard.html"'), true, `${relHtml} must include link back to dashboard.html`);
+    }
+
+    for (const relHtml of ["index.html", "pages/admin.html"]) {
+        const html = fs.readFileSync(path.join(frontendRoot, relHtml), "utf8");
+        assert.equal(html.includes("rgba(28, 93, 168"), false, `${relHtml} must not hardcode focus ring rgba`);
+        assert.equal(html.includes("color-mix(in srgb, var(--ms-color-focus"), true, `${relHtml} must derive focus ring from --ms-color-focus`);
+    }
 });
