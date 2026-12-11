@@ -412,12 +412,10 @@ test("appUrl resolves page paths cleanly under /campusfix/dashboard", () => {
     assert.equal(window.CampusFixCommon.appUrl("pages/login.html"), "/campusfix/pages/login.html");
 });
 
-test("context-aware theming activates data-theme=mysuka only for mysuka sessions and resets on local", async () => {
+test("context-aware theming activates data-theme=mysuka only for mysuka sessions without hiding native navbar", async () => {
     const attrs = {};
-    const superClasses = new Set(["d-none"]);
     const nativeClasses = new Set();
     const elements = {
-        superappNavbar: { classList: { add: (c) => superClasses.add(c), remove: (c) => superClasses.delete(c) } },
         nativeNavbar: { classList: { add: (c) => nativeClasses.add(c), remove: (c) => nativeClasses.delete(c) } },
     };
     const storage = {};
@@ -458,11 +456,27 @@ test("context-aware theming activates data-theme=mysuka only for mysuka sessions
     const me = await window.CampusFixSession.fetchCurrentSession("https://api.test");
     assert.equal(me.auth_source, "mysuka");
     assert.equal(attrs["data-theme"], "mysuka");
-    assert.equal(superClasses.has("d-none"), false);
-    assert.equal(nativeClasses.has("d-none"), true);
+    assert.equal(nativeClasses.has("d-none"), false);
 
     window.CampusFixSession.clearAuthSession();
     assert.equal(attrs["data-theme"], undefined);
-    assert.equal(superClasses.has("d-none"), true);
     assert.equal(nativeClasses.has("d-none"), false);
+
+    for (const relHtml of ["index.html", "pages/dashboard.html", "pages/riwayat.html", "pages/admin.html"]) {
+        const html = fs.readFileSync(path.join(frontendRoot, relHtml), "utf8");
+        assert.equal(html.includes("superapp-navbar"), false, `${relHtml} must not include superapp-navbar`);
+        assert.equal(html.includes('/assets/design/v1/tokens.css'), true, `${relHtml} must load tokens.css`);
+        assert.equal(html.includes('id="nativeNavbar"'), true, `${relHtml} must keep nativeNavbar`);
+    }
+
+    for (const relHtml of ["index.html", "pages/riwayat.html", "pages/admin.html"]) {
+        const html = fs.readFileSync(path.join(frontendRoot, relHtml), "utf8");
+        assert.equal(html.includes('href="dashboard.html"') || html.includes('href="pages/dashboard.html"'), true, `${relHtml} must include link back to dashboard.html`);
+    }
+
+    for (const relHtml of ["index.html", "pages/admin.html"]) {
+        const html = fs.readFileSync(path.join(frontendRoot, relHtml), "utf8");
+        assert.equal(html.includes("rgba(28, 93, 168"), false, `${relHtml} must not hardcode focus ring rgba`);
+        assert.equal(html.includes("color-mix(in srgb, var(--ms-color-focus"), true, `${relHtml} must derive focus ring from --ms-color-focus`);
+    }
 });

@@ -25,24 +25,6 @@
                 document.documentElement.removeAttribute("data-theme");
             }
         }
-        if (typeof document !== "undefined" && typeof document.getElementById === "function") {
-            const superNavbar = document.getElementById("superappNavbar");
-            const nativeNavbar = document.getElementById("nativeNavbar");
-            if (superNavbar && superNavbar.classList) {
-                if (isMysuka) {
-                    superNavbar.classList.remove("d-none");
-                } else {
-                    superNavbar.classList.add("d-none");
-                }
-            }
-            if (nativeNavbar && nativeNavbar.classList) {
-                if (isMysuka) {
-                    nativeNavbar.classList.add("d-none");
-                } else {
-                    nativeNavbar.classList.remove("d-none");
-                }
-            }
-        }
     }
 
     function getApiBaseUrl() {

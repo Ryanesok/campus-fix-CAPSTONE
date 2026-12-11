@@ -24,10 +24,26 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
 
-    const subnavDashboard = document.getElementById("subnavDashboard");
-    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
-    const subnavLaporanBaru = document.getElementById("subnavLaporanBaru");
-    if (subnavLaporanBaru) subnavLaporanBaru.href = appUrl("index.html");
+    const dashboardHref = appUrl("pages/dashboard.html");
+    const indexHref = appUrl("index.html");
+
+    const navBrandRiwayat = document.getElementById("navBrandRiwayat");
+    if (navBrandRiwayat) navBrandRiwayat.href = dashboardHref;
+    const navDashboardRiwayat = document.getElementById("navDashboardRiwayat");
+    if (navDashboardRiwayat) navDashboardRiwayat.href = dashboardHref;
+    const navLaporanBaru = document.getElementById("navLaporanBaru");
+    if (navLaporanBaru) navLaporanBaru.href = indexHref;
+    const emptyLaporanBaru = document.getElementById("emptyLaporanBaru");
+    if (emptyLaporanBaru) emptyLaporanBaru.href = indexHref;
+
+    const navActions = document.getElementById("riwayatNavActions");
+    if (navActions && currentAuthSource === "mysuka") {
+        const portalLink = document.createElement("a");
+        portalLink.href = "https://mysuka.web.id/dashboard";
+        portalLink.className = "btn btn-nav-outline";
+        portalLink.textContent = "Kembali ke My-SUKA";
+        navActions.appendChild(portalLink);
+    }
 
     ambilRiwayatLaporan();
 });
@@ -65,7 +81,6 @@ function formatWaktuLengkap(isoString) {
     return `${tanggal}, ${waktu} WIB`;
 }
 
-// Palet Warna Status sesuai Panduan Design System SuperApp & token --ms-*
 function getStatusMeta(rawStatus) {
     const statusLower = rawStatus ? rawStatus.toLowerCase() : "pending";
 
