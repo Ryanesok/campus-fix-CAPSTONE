@@ -38,11 +38,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, authSource);
     }
 
-    const subnavDashboard = document.getElementById("subnavDashboard");
-    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
-    const subnavRiwayat = document.getElementById("subnavRiwayat");
-    if (subnavRiwayat) subnavRiwayat.href = appUrl("pages/riwayat.html");
-
     // Helper untuk menangani sesi habis (401)
     function handleUnauthorized() {
         forceLogoutExpired(authSource);

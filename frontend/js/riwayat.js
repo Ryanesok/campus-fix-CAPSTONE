@@ -24,10 +24,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
 
-    const subnavDashboard = document.getElementById("subnavDashboard");
-    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
-    const subnavLaporanBaru = document.getElementById("subnavLaporanBaru");
-    if (subnavLaporanBaru) subnavLaporanBaru.href = appUrl("index.html");
+    const navActions = document.getElementById("riwayatNavActions");
+    if (navActions && currentAuthSource === "mysuka") {
+        const portalLink = document.createElement("a");
+        portalLink.href = "https://mysuka.web.id/dashboard";
+        portalLink.className = "btn btn-nav-outline";
+        portalLink.textContent = "Kembali ke My-SUKA";
+        navActions.appendChild(portalLink);
+    }
 
     ambilRiwayatLaporan();
 });

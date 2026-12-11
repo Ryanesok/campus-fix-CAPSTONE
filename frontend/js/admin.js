@@ -53,9 +53,6 @@ document.addEventListener("DOMContentLoaded", async () => {
         scheduleIdleWarning(me.session, currentAuthSource);
     }
 
-    const subnavDashboard = document.getElementById("subnavDashboard");
-    if (subnavDashboard) subnavDashboard.href = appUrl("pages/dashboard.html");
-
     ambilStatistikAdmin();
     ambilSemuaLaporan();
 
@@ -134,7 +131,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, true);
 });
 
-// --- HELPER TANGGAL WIB MURNI (TANPA KONVERSI UTC) ---
 const NAMA_BULAN_PENDEK = ["", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 const NAMA_BULAN_PANJANG = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
@@ -166,7 +162,6 @@ function formatLabelKategoriStats(rawCat) {
     return mapLabel[key] || rawCat || "Lainnya";
 }
 
-// --- STATISTIK BULANAN ADMIN ---
 async function ambilStatistikAdmin(monthParam = "") {
     const alertErr = document.getElementById("statsAlertError");
     const periodeLabel = document.getElementById("statsPeriodeLabel");
@@ -217,7 +212,6 @@ function renderStatistikAdmin(data) {
     const dailyTrend = Array.isArray(data.daily_trend) ? data.daily_trend : [];
     const aiMatch = data.ai_match;
 
-    // Sinkronkan input pemilih bulan
     const filterBulanStats = document.getElementById("filterBulanStats");
     if (filterBulanStats && period.month) {
         filterBulanStats.value = period.month;
@@ -226,7 +220,6 @@ function renderStatistikAdmin(data) {
         }
     }
 
-    // Label periode
     const periodeLabel = document.getElementById("statsPeriodeLabel");
     if (periodeLabel && period.month) {
         const namaBulan = formatBulanYmPanjang(period.month);
@@ -236,7 +229,6 @@ function renderStatistikAdmin(data) {
         periodeLabel.textContent = `Periode: ${namaBulan}${rentang}`;
     }
 
-    // Kartu angka utama
     const broken = Number(totals.broken || 0);
     const inProgress = Number(totals.in_progress || 0);
     const completed = Number(totals.completed || 0);
@@ -247,7 +239,6 @@ function renderStatistikAdmin(data) {
     document.getElementById("statInProgressCount").textContent = inProgress;
     document.getElementById("statCompletedCount").textContent = completed;
 
-    // Trend badge perbandingan bulan lalu (tangani null dengan aman)
     const trendBadge = document.getElementById("statTrendBadge");
     const prevMonthText = document.getElementById("statPrevMonthText");
 
@@ -270,7 +261,6 @@ function renderStatistikAdmin(data) {
         prevMonthText.textContent = `vs ${prevMonth} bulan lalu`;
     }
 
-    // Kartu Akurasi AI (tampilkan hanya jika ai_match != null)
     const mainCols = document.querySelectorAll(".stats-main-col");
     const cardAiCol = document.getElementById("cardAiAccuracyCol");
 
@@ -535,12 +525,10 @@ function getStatusMeta(rawStatus) {
     };
 }
 
-// Resolusi URL foto
 function resolvePhotoUrl(report) {
     return resolveSafePhotoUrl(report, API_BASE_URL, "https://placehold.co/400x300?text=Tidak+Ada+Foto");
 }
 
-// --- AMBIL DATA LAPORAN ---
 async function ambilSemuaLaporan() {
     const tbodyLaporan = document.getElementById("tbodyLaporan");
     const dataKosongRow = document.getElementById("dataKosongRow");
@@ -584,7 +572,6 @@ async function ambilSemuaLaporan() {
     }
 }
 
-// --- FUNGSI RENDER TABEL & FILTER ---
 function renderTabel(dataArray) {
     const tbodyLaporan = document.getElementById("tbodyLaporan");
     const dataKosongRow = document.getElementById("dataKosongRow");
@@ -641,20 +628,17 @@ function filterTabelLaporan(e) {
     }
 }
 
-// --- FUNGSI MODAL ---
 function bukaModalProses(report) {
     const statusMeta = getStatusMeta(report.status);
     const waktuLapor = formatWaktuAdmin(report.created_at);
     const waktuUpdate = formatWaktuAdmin(report.updated_at);
     
-    // Isi data ke dalam modal
     document.getElementById("modalReportId").value = report.id;
     document.getElementById("modalWaktuLapor").textContent = waktuLapor.lengkap;
     document.getElementById("modalKategori").textContent = report.category || "-";
     document.getElementById("modalLokasi").textContent = report.location || "-";
     document.getElementById("modalDeskripsi").textContent = report.description || "-";
 
-    // Atur tampilan Waktu Diterima/Diproses, Waktu Selesai, atau Waktu Ditolak
     const wadahWaktuStatus = document.getElementById("modalWadahWaktuStatus");
     const labelWaktuStatus = document.getElementById("modalLabelWaktuStatus");
     const teksWaktuStatus = document.getElementById("modalWaktuStatus");
@@ -681,7 +665,6 @@ function bukaModalProses(report) {
     badgeEl.setAttribute("style", statusMeta.badgeStyle);
     badgeEl.innerHTML = `<i class="bi ${statusMeta.iconClass}"></i> ${statusMeta.text}`;
 
-    // Tampilkan alasan penolakan jika status Ditolak
     const modalWadahAlasan = document.getElementById("modalWadahAlasanTolak");
     const modalAlasanTolak = document.getElementById("modalAlasanTolak");
     if (statusMeta.key === "rejected") {
@@ -692,7 +675,6 @@ function bukaModalProses(report) {
         modalAlasanTolak.textContent = "-";
     }
     
-    // Foto
     const fotoElement = document.getElementById("modalFotoLaporan");
     fotoElement.onerror = function() {
         this.onerror = null;
@@ -700,7 +682,6 @@ function bukaModalProses(report) {
     };
     fotoElement.src = resolvePhotoUrl(report);
 
-    // Reset Form Modal
     const formEl = document.getElementById("formProsesLaporan");
     const selectTindakan = document.getElementById("selectTindakan");
     const infoAlurStatus = document.getElementById("infoAlurStatus");
@@ -712,7 +693,6 @@ function bukaModalProses(report) {
     document.getElementById("inputAlasanTolak").removeAttribute("required");
     document.getElementById("alertProses").classList.add("d-none");
 
-    // Sembunyikan kolom tindakan jika status sudah final (Selesai / Ditolak)
     if (statusMeta.isFinal) {
         kolomAksi.classList.add("d-none");
         kolomDetail.className = "col-12";
@@ -737,7 +717,6 @@ function bukaModalProses(report) {
         }
     }
 
-    // Tampilkan Modal
     const modalInstance = new bootstrap.Modal(document.getElementById('modalProsesLaporan'));
     modalInstance.show();
 }
